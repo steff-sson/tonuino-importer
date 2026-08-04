@@ -30,6 +30,17 @@ cd /home/stef/docker/media
 docker compose up -d tonuino-importer
 ```
 
+## SD-Karte synchronisieren (grsync)
+
+Nach dem Import liegt das Ergebnis in `./tonuino/sd-card-complete/` (Ordner `01`–`99`, je MP3s + `.import.json`). Diese Struktur per grsync/rsync auf die SD-Karte (SMB) schieben:
+
+**grsync-Einstellungen (Push, local → remote):**
+- Aktivieren: Preserve time (`-t`), Delete on destination (`--delete`), Transfer whole file (`-W`), Partial transfers (`--partial`)
+- Other options: `--size-only --info=progress2`
+- Deaktivieren: Kompression (`-z`), Checksum (`-c`), Permissions/Owner (SD = FAT32)
+
+MP3s sind bereits komprimiert – `-z` kostet nur CPU. Erster Lauf kopiert alles, Folge-Läufe nur Delta.
+
 ## Erreichbarkeit
 
 - **Intern:** `http://<host-ip>:8501` (Port-Exposure)
