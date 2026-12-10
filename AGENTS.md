@@ -70,7 +70,8 @@ static/              # CSS (Tailwind Output)
 
 ## Deployment
 
-- **Media-Stack:** `/home/stef/docker/media/docker-compose.yml`
+- **Media-Stack:** `/home/stef/docker/media/docker-compose.yml` (im Root-Projekt `~/docker` eingebunden → `cd ~/docker && docker compose up -d tonuino-importer`)
+- **Image:** python-alpine-Basis; CI baut ohne Cache mit frischer Basis, manueller Rebuild `gh workflow run docker-build.yml`
 - **SWAG:** `<your-domain>` (Authelia-geschützt)
 - **Kein Port-Exposure** (außer Dev)
 - **Volumes:**

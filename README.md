@@ -25,9 +25,13 @@ Web-App zum Importieren von Hörspielen für die TonUINO NFC-Musikbox.
 make install
 make dev
 
-# Docker (Media-Stack)
-cd /home/stef/docker/media
+# Docker (Media-Stack, eingebunden im Root-Projekt ~/docker)
+cd ~/docker
+docker compose pull tonuino-importer
 docker compose up -d tonuino-importer
+
+# Manueller Rebuild ohne Cache (z. B. für Security-Updates)
+gh workflow run docker-build.yml
 ```
 
 ## SD-Karte synchronisieren (grsync)
