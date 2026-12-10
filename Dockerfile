@@ -11,7 +11,7 @@ RUN mkdir -p templates/automation-themes/templates && \
 RUN npx @tailwindcss/cli -i ./static/css/style.css -o ./static/css/output.css --minify
 
 # Runtime stage
-FROM python:3.12-alpine
+FROM python:3.14-alpine
 RUN apk upgrade --no-cache && apk add --no-cache tzdata \
     && pip install --no-cache-dir --upgrade pip
 WORKDIR /app
