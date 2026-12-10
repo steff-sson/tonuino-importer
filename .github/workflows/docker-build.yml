@@ -10,6 +10,8 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
   SMOKE_IMAGE: tonuino-importer:smoke
+  # Theme-Basis für den Smoke-Test: dist-Stand von weitzelnet-ui, vom Runner ausgeliefert (kein Zugriff auf Homelab nötig)
+  THEME_BASE: http://127.0.0.1:8600/v1
 
 jobs:
   build-and-push:
@@ -69,11 +71,29 @@ jobs:
           python -m pip install pytest playwright
           python -m playwright install chromium
 
+      # Theme-Stand (dist) auschecken und lokal ausliefern; der Browser lädt CSS/Lucide vom Runner, nicht vom Homelab.
+      - name: Checkout weitzelnet-ui (dist) für Smoke-Test
+        uses: actions/checkout@v4
+        with:
+          repository: steff-sson/weitzelnet-ui
+          ref: dist
+          path: weitzelnet-ui-dist
+
+      - name: Theme-Basis lokal ausliefern
+        run: |
+          nohup python3 -m http.server 8600 --bind 127.0.0.1 --directory weitzelnet-ui-dist > "$RUNNER_TEMP/theme-http.log" 2>&1 &
+          for i in $(seq 1 20); do
+            curl -fsS -o /dev/null "$THEME_BASE/weitzelnet.css" && exit 0
+            sleep 0.5
+          done
+          echo "Theme-Server antwortet nicht"; cat "$RUNNER_TEMP/theme-http.log"; exit 1
+
       - name: Start smoke container
         run: |
           docker run -d --name smoke -p 5102:8501 \
             -e TZ=Europe/Berlin \
             -e DEST_DIR=/app/sd-card-complete \
+            -e WN_BASE="$THEME_BASE" \
             "$SMOKE_IMAGE"
 
       - name: Smoke test (Seiten, Theme, Konsole, Layout)

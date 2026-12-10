@@ -16,6 +16,7 @@ Konfiguration:
   SMOKE_BASE_URL              laufende Instanz testen (sonst startet der Test uvicorn auf 5102)
   SMOKE_SCREENSHOT_DIR        Zielordner für Screenshots
   SMOKE_SIMULATE_THEME_OFFLINE=1  Theme-Host im Browser blockieren (lokaler Test des Skip-Pfads)
+  THEME_BASE                  Theme-Basis (Default https://ui.weitzelnet.com/v1); CI setzt lokal ausgelieferten dist-Stand
 """
 
 import os
@@ -35,9 +36,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PORT = 5102
 PAGES = ["/", "/import", "/sd", "/sd/1"]
 VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
-THEME_HOST = "ui.weitzelnet.com"
-THEME_CSS_URL = f"https://{THEME_HOST}/v1/weitzelnet.css"
-THEME_LINK_RE = re.compile(r'<link rel="stylesheet" href="https://ui\.weitzelnet\.com/v1/weitzelnet\.css">')
+THEME_BASE = os.environ.get("THEME_BASE", "https://ui.weitzelnet.com/v1").rstrip("/")
+THEME_CSS_URL = f"{THEME_BASE}/weitzelnet.css"
+THEME_LINK_RE = re.compile(r'<link rel="stylesheet" href="' + re.escape(THEME_CSS_URL) + r'">')
 SCREENSHOT_DIR = Path(os.environ.get("SMOKE_SCREENSHOT_DIR", ROOT / "smoke-screenshots"))
 SIMULATE_OFFLINE = os.environ.get("SMOKE_SIMULATE_THEME_OFFLINE") == "1"
 
@@ -117,7 +118,7 @@ def _new_page(browser, viewport: str, base_url: str):
     ctx = browser.new_context(viewport={"width": width, "height": height})
     page = ctx.new_page()
     if SIMULATE_OFFLINE:
-        page.route(f"https://{THEME_HOST}/**", lambda route: route.abort())
+        page.route(f"{THEME_BASE}/**", lambda route: route.abort())
 
     console_errors: list[str] = []
 
