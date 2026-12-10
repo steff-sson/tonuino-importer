@@ -41,7 +41,7 @@ async def browse(request: Request, path: str = "", q: str = ""):
         target = NAV_ROOT.resolve()
 
     if not target.exists() or not target.is_dir():
-        return JSONResponse(status_code=404)
+        return JSONResponse(status_code=404, content={"error": "Verzeichnis nicht gefunden"})
 
     # Breadcrumb bauen (von NAV_ROOT)
     crumbs = []
