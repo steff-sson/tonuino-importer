@@ -10,5 +10,5 @@ test-source
 dist
 build
 static/css/output.css
-templates/automation-themes/templates/_components.html
+theme
 examples

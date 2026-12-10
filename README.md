@@ -5,7 +5,7 @@ Web-App zum Importieren von Hörspielen für die TonUINO NFC-Musikbox.
 ## Tech-Stack
 
 - **Backend:** FastAPI + Jinja2 + HTMX
-- **Frontend:** automation-themes (Tailwind CSS)
+- **Frontend:** weitzelnet-ui (Laufzeit-CSS von ui.weitzelnet.com, Templates per `make theme`) + Tailwind (App-Utilities)
 - **Daten:** Dateisystem + `.import.json` (keine DB)
 - **Deployment:** Docker (Media-Stack, SWAG Reverse Proxy, kein Port-Exposure)
 

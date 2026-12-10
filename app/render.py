@@ -2,8 +2,9 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
 from pathlib import Path
 
-_TEMPLATE_DIR = str(Path(__file__).parent.parent / "templates")
-_env = Environment(loader=FileSystemLoader(_TEMPLATE_DIR))
+_BASE_DIR = Path(__file__).parent.parent
+# theme/ enthält die weitzelnet-ui-Templates (make theme), Suchpfad nach der App-Templates
+_env = Environment(loader=FileSystemLoader([str(_BASE_DIR / "templates"), str(_BASE_DIR / "theme")]))
 
 
 def render(name: str, context: dict = None) -> HTMLResponse:

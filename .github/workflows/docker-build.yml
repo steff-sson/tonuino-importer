@@ -9,6 +9,7 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  SMOKE_IMAGE: tonuino-importer:smoke
 
 jobs:
   build-and-push:
@@ -41,15 +42,69 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push Docker image
+      # Image wird lokal gebaut (kein Push), damit der Smoke-Test das exakt gleiche Image prüft,
+      # das danach veröffentlicht wird.
+      - name: Build Docker image (local, not pushed)
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          load: true
+          push: false
           pull: true
           no-cache: true
           platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ env.SMOKE_IMAGE }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Set up Python for smoke test
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install smoke test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest playwright
+          python -m playwright install chromium
+
+      - name: Start smoke container
+        run: |
+          docker run -d --name smoke -p 5102:8501 \
+            -e TZ=Europe/Berlin \
+            -e DEST_DIR=/app/sd-card-complete \
+            "$SMOKE_IMAGE"
+
+      - name: Smoke test (Seiten, Theme, Konsole, Layout)
+        env:
+          SMOKE_BASE_URL: http://127.0.0.1:5102
+          SMOKE_SCREENSHOT_DIR: ${{ runner.temp }}/smoke-screenshots
+        run: python -m pytest tests/test_smoke.py -v
+
+      - name: Container logs (bei Fehler)
+        if: failure()
+        run: docker logs smoke
+
+      - name: Stop smoke container
+        if: always()
+        run: docker rm -f smoke || true
+
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}/smoke-screenshots
+          if-no-files-found: ignore
+
+      # Nur wenn Build und Smoke-Test grün sind: exakt dieses Image taggen und pushen.
+      - name: Push image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          printf '%s\n' "$TAGS" | while read -r tag; do
+            [ -n "$tag" ] || continue
+            docker tag "$SMOKE_IMAGE" "$tag"
+            docker push "$tag"
+          done

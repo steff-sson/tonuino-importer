@@ -1,5 +1,37 @@
-@import "@steff-sson/automation-themes/css/theme.css";
+/*
+ * App-eigenes Tailwind: nur Utilities (kein Preflight, damit die wn-Komponenten
+ * aus weitzelnet.css nicht überschrieben werden).
+ *
+ * Die Farbwerte im @theme sind nur Fallback und dienen Tailwind zur Erzeugung der
+ * Opacity-Modifier (bg-accent/20). Zur Laufzeit gewinnt das Theme: weitzelnet.css
+ * setzt dieselben Variablen unlayered in :root (src/tokens.css). Werte dort ändern
+ * = Look-Änderung ohne App-Rebuild.
+ */
+@layer theme, base, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 @config "../../tailwind.config.js";
 
 @source "../../templates";
-@source "../../node_modules/@steff-sson/automation-themes/templates";
+
+/* Mini-Reset statt Preflight (Preflight würde die wn-Komponenten überschreiben).
+   Utilities (layer utilities) haben Vorrang, z. B. hover:underline, bg-accent. */
+@layer base {
+  a { text-decoration: none; }
+  button { background: none; border: 0; padding: 0; }
+}
+
+@theme {
+  --color-background: #F4F1DE;
+  --color-surface: #ffffff;
+  --color-surface-light: #f8f6ee;
+  --color-border: #e6e0c5;
+  --color-text: #3D405B;
+  --color-text-muted: #7a7d94;
+  --color-accent: #3D405B;
+  --color-orange: #E79B85;
+  --color-success: #81B29A;
+  --color-error: #dc2626;
+  --color-warning: #f59e0b;
+}

@@ -2,7 +2,6 @@
 module.exports = {
   content: [
     "./templates/**/*.html",
-    "./node_modules/@steff-sson/automation-themes/templates/**/*.html",
   ],
   safelist: [
     // Step-Indicator dynamische Klassen

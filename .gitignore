@@ -11,3 +11,5 @@ build/
 .opencode/
 examples/
 test-source/
+theme/
+smoke-screenshots/

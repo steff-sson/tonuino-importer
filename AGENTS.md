@@ -4,7 +4,7 @@ Web-App zum Importieren von Hörspielen für die TonUINO NFC-Musikbox.
 
 ## Tech-Stack
 
-- FastAPI + Jinja2 + HTMX + Tailwind (automation-themes)
+- FastAPI + Jinja2 + HTMX + Tailwind (App-Utilities); Theme: weitzelnet-ui (`make theme` → `theme/weitzelnet/`)
 - Keine DB: Dateisystem + `.import.json` pro SD-Ordner
 - Docker (Media-Stack, SWAG Reverse Proxy)
 
@@ -60,7 +60,7 @@ static/              # CSS (Tailwind Output)
 
 - Python: venv, keine globalen pip-Installs
 - HTMX: `hx-get`, `hx-post`, `hx-swap="innerHTML"`, `hx-target`
-- Tailwind: Klassen aus automation-themes, keine inline styles
+- Tailwind: Utilities der App (Farben über Theme-Tokens), keine inline styles
 - SSE: `StreamingResponse` mit `text/event-stream`
 
 ## Scripts
