@@ -50,10 +50,8 @@
   </div>
 
   <!-- Action-Button -->
-  <button type="button" id="select-folder-btn" onclick="confirmSelection()" disabled class="wn-btn wn-btn-primary w-full mt-4">
-    <span id="btn-text">Vorschau laden →</span>
-    <span id="btn-spinner" class="wn-hidden wn-spinner wn-spinner-sm"></span>
-  </button>
+  {{ btn("Vorschau laden →", type="button", id="select-folder-btn", class="w-full mt-4", spinner="btn-spinner", label_id="btn-text",
+         attrs={"onclick": "confirmSelection()", "disabled": true}) }}
 </div>
 
 <!-- Phase 2: Import vorbereiten -->
