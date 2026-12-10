@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
@@ -45,6 +46,8 @@ jobs:
         with:
           context: .
           push: true
+          pull: true
+          no-cache: true
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
