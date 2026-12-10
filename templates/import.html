@@ -50,7 +50,10 @@
   </div>
 
   <!-- Action-Button -->
-  {{ btn('<span id="btn-text">Vorschau laden →</span> <span id="btn-spinner" class="wn-hidden wn-spinner wn-spinner-sm"></span>', type="button", id="select-folder-btn", class="w-full mt-4", attrs={"onclick": "confirmSelection()", "disabled": true}) }}
+  <button type="button" id="select-folder-btn" onclick="confirmSelection()" disabled class="wn-btn wn-btn-primary w-full mt-4">
+    <span id="btn-text">Vorschau laden →</span>
+    <span id="btn-spinner" class="wn-hidden wn-spinner wn-spinner-sm"></span>
+  </button>
 </div>
 
 <!-- Phase 2: Import vorbereiten -->
@@ -106,6 +109,11 @@
 {% block scripts %}
 {{ super() }}
 <script>
+// HTML-Escaping für Werte, die aus Dateinamen/Serverdaten in innerHTML landen
+function esc(v) {
+  return String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 // Icons in htmx-nachgeladenen Fragmenten (Browser, Vorschau, Hinweise) rendern
 document.body.addEventListener('htmx:afterSwap', function() {
   if (window.lucide) lucide.createIcons();
@@ -464,15 +472,15 @@ function startProgress(taskId, btn) {
         html += '<tr>';
         html += '<td class="py-1"><a href="/sd/' + f.folder_number + '" class="text-accent no-underline hover:underline font-mono">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
         html += '<td class="py-1 text-text font-mono">' + f.track_count + '</td>';
-        html += '<td class="py-1 text-text text-xs">' + (f.episodes ? f.episodes.map(ep => ep.title).join(', ') : '—') + '</td>';
+        html += '<td class="py-1 text-text text-xs">' + (f.episodes ? f.episodes.map(ep => esc(ep.title)).join(', ') : '—') + '</td>';
         html += '</tr>';
       });
       html += '</tbody></table></div>';
     } else if (d.total_tracks) {
       // Single-folder result (existing logic)
-      html += '<p class="text-sm text-text">' + d.total_tracks + ' Tracks in Ordner ' + d.sd_folder + '</p>';
+      html += '<p class="text-sm text-text">' + d.total_tracks + ' Tracks in Ordner ' + esc(d.sd_folder) + '</p>';
     } else if (d.message) {
-      html += '<p class="text-sm text-text">' + d.message + '</p>';
+      html += '<p class="text-sm text-text">' + esc(d.message) + '</p>';
     }
 
     // Episode table (single-folder only — multi-folder has its own table above)
@@ -480,7 +488,7 @@ function startProgress(taskId, btn) {
       html += '<p class="text-xs text-text-muted mt-2 mb-1">Track-Nummern für deine NFC-Karten:</p>';
       html += '<div class="overflow-x-auto mt-2"><table class="text-sm w-full"><thead><tr><th class="text-left py-1 text-text-muted">Folge</th><th class="text-left py-1 text-text-muted">Track-Nr. (erster–letzter)</th></tr></thead><tbody>';
       d.episodes.forEach(ep => {
-        html += '<tr><td class="py-1 text-text">' + ep.title + '</td><td class="py-1 text-text">' + String(ep.track_start).padStart(3,'0') + '-' + String(ep.track_end).padStart(3,'0') + '</td></tr>';
+        html += '<tr><td class="py-1 text-text">' + esc(ep.title) + '</td><td class="py-1 text-text">' + String(ep.track_start).padStart(3,'0') + '-' + String(ep.track_end).padStart(3,'0') + '</td></tr>';
       });
       html += '</tbody></table></div>';
     }

@@ -11,7 +11,7 @@
   {% if loop.last %}
   <span class="text-text font-medium">{{ crumb.name }}</span>
   {% else %}
-  <a href="#" hx-get="/browse/{{ crumb.path }}"
+  <a href="#" hx-get="/browse/{{ crumb.path|urlencode }}"
      hx-target="#file-browser" hx-swap="innerHTML"
      class="text-accent no-underline hover:underline">{{ crumb.name }}</a>
   {% endif %}
@@ -29,7 +29,7 @@
   {% endif %}
   {% if parent_path is not none %}
   <div class="flex items-center gap-2 px-3 py-2 border-b border-border hover:bg-surface-light cursor-pointer"
-       hx-get="/browse/{{ parent_path }}"
+       hx-get="/browse/{{ parent_path|urlencode }}"
        hx-target="#file-browser"
        hx-swap="innerHTML">
     <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -47,7 +47,7 @@
               cursor-default
               {% endif %}"
        {% if item.type == 'folder' %}
-       onclick="selectFolder('{{ item.rel_path }}')"
+       onclick='selectFolder({{ item.rel_path|tojson }})'
        {% endif %}">
     {% if item.type == 'folder' and item.has_mp3 %}
     <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer"
@@ -75,11 +75,11 @@
                  hover:text-accent
                  {% endif %}"
           {% if item.type == 'folder' %}
-          hx-get="/browse/{{ item.rel_path }}"
+          hx-get="/browse/{{ item.rel_path|urlencode }}"
           hx-target="#file-browser"
           hx-swap="innerHTML"
           hx-push-url="false"
-          onclick="selectFolder('{{ item.rel_path }}')"
+          onclick='selectFolder({{ item.rel_path|tojson }})'
           {% endif %}>
       {{ item.name }}
     </span>
@@ -100,12 +100,12 @@
     </span>
     {{ btn("Ausgewählte scannen", type="button", id="scan-selected-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "scanSelectedFolders()"}) }}
   </div>
-  {{ btn("Diesen Ordner auswählen", type="button", id="single-select-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "selectFolder('" ~ current_path ~ "'); confirmSelection();"}) }}
+  {{ btn("Diesen Ordner auswählen", type="button", id="single-select-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"data-path": current_path, "onclick": "selectFolder(this.dataset.path); confirmSelection();"}) }}
 </div>
 
 <script>
 function filterSearch(query) {
-  const currentPath = "{{ crumbs[-1].path if crumbs else '' }}";
+  const currentPath = {{ (crumbs[-1].path if crumbs else '')|tojson }};
   const url = `/browse/${currentPath}?q=${encodeURIComponent(query)}`;
   htmx.ajax('GET', url, {target: '#file-browser', swap: 'innerHTML'});
 }

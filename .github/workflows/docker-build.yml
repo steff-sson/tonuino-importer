@@ -71,6 +71,13 @@ jobs:
           python -m pip install pytest playwright
           python -m playwright install chromium
 
+      # Unit-Tests: Quellpfade und HTML-Escaping (App-Module direkt, ohne DEST-Schreibzugriffe)
+      - name: Unit tests (Quellpfade, Escaping)
+        run: |
+          python -m pip install fastapi jinja2 natsort pydantic python-multipart httpx
+          make theme
+          python -m pytest tests/test_app_unit.py -v
+
       # Theme-Stand (dist) auschecken und lokal ausliefern; der Browser lädt CSS/Lucide vom Runner, nicht vom Homelab.
       - name: Checkout weitzelnet-ui (dist) für Smoke-Test
         uses: actions/checkout@v4

@@ -19,6 +19,19 @@ _tasks: dict[str, dict] = {}
 
 BROWSE_ROOT = Path("/volume1/")
 NAV_ROOT = Path("/")
+def resolve_source(value: str) -> Path:
+    """Quellpfad gegen NAV_ROOT auflösen. Relativ = relativ zu NAV_ROOT.
+    Pfade, die nach dem Auflösen (inkl. ../ und Symlinks) außerhalb NAV_ROOT liegen, werden abgelehnt."""
+    root = NAV_ROOT.resolve()
+    p = Path(value)
+    if not p.is_absolute():
+        p = root / p
+    p = p.resolve()
+    if not p.is_relative_to(root):
+        raise ValueError("Pfad liegt außerhalb der erlaubten Quelle")
+    return p
+
+
 SYSTEM_EXCLUDED = {"/proc", "/sys", "/dev", "/run", "/lost+found", "/snapshots", "/backups", "@eaDir"}
 
 
@@ -98,10 +111,7 @@ class ScanRequest(BaseModel):
 async def api_scan(request: Request, source: str = Form(...)):
     """Scan source directory — returns HTML partial."""
     try:
-        # Resolve relative paths to absolute
-        source_path = Path(source)
-        if not source_path.is_absolute():
-            source_path = (NAV_ROOT / source).resolve()
+        source_path = resolve_source(source)
         result = await asyncio.to_thread(scan_source, source_path)
         ctx = {
             "request": request,
@@ -152,6 +162,13 @@ class SplitImportRequest(BaseModel):
     folder_assignments: dict[str, int] | None = None
 
 
+def _resolve_import_request(req) -> tuple[Path | None, list[str] | None]:
+    """Quelle und Pfadliste eines Import-Requests gegen NAV_ROOT auflösen (absolute Pfade zurück)."""
+    source = resolve_source(req.source) if req.source else None
+    paths = [str(resolve_source(p)) for p in req.paths] if req.paths else None
+    return source, paths
+
+
 class ScanMultipleRequest(BaseModel):
     paths: list[str]
 
@@ -160,12 +177,7 @@ class ScanMultipleRequest(BaseModel):
 async def api_scan_multiple(request: Request, req: ScanMultipleRequest):
     """Scan multiple source directories — returns HTML partial."""
     try:
-        source_paths = []
-        for p in req.paths:
-            sp = Path(p)
-            if not sp.is_absolute():
-                sp = (NAV_ROOT / p).resolve()
-            source_paths.append(sp)
+        source_paths = [resolve_source(p) for p in req.paths]
 
         result = await asyncio.to_thread(scan_multiple_sources, source_paths)
         ctx = {
@@ -195,10 +207,13 @@ async def api_scan_multiple(request: Request, req: ScanMultipleRequest):
 
 @router.post("/api/import/start")
 async def api_import_start(req: ImportRequest):
+    try:
+        source, paths = _resolve_import_request(req)
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+
     task_id = str(uuid.uuid4())[:8]
     _tasks[task_id] = {"status": "running", "progress": None, "result": None, "error": None}
-
-    source = Path(req.source)
 
     async def progress_cb(current: int, total: int, file: str = ""):
         _tasks[task_id]["progress"] = {
@@ -210,8 +225,8 @@ async def api_import_start(req: ImportRequest):
 
     async def _run():
         try:
-            if req.paths:
-                mp3_paths = collect_mp3s_from_paths(req.paths, NAV_ROOT)
+            if paths:
+                mp3_paths = collect_mp3s_from_paths(paths)
                 if not mp3_paths:
                     raise ValueError("Keine MP3-Dateien in den ausgewählten Ordnern")
             else:
@@ -263,10 +278,13 @@ async def api_import_progress(task_id: str):
 @router.post("/api/import/split-start")
 async def api_split_import_start(req: SplitImportRequest):
     """Start a split import: scan source, compute chunks, assign folders, run."""
+    try:
+        source, paths = _resolve_import_request(req)
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+
     task_id = str(uuid.uuid4())[:8]
     _tasks[task_id] = {"status": "running", "progress": None, "result": None, "error": None}
-
-    source = Path(req.source)
 
     async def progress_cb(current: int, total: int, file: str = ""):
         _tasks[task_id]["progress"] = {
@@ -279,12 +297,12 @@ async def api_split_import_start(req: SplitImportRequest):
     async def _run():
         try:
             # Scan + compute split
-            if req.paths:
+            if paths:
                 # Multi-source: collect MP3s AND scan for episode data
-                mp3_paths = collect_mp3s_from_paths(req.paths, NAV_ROOT)
+                mp3_paths = collect_mp3s_from_paths(paths)
                 if not mp3_paths:
                     raise ValueError("Keine MP3-Dateien in den ausgewählten Ordnern")
-                source_paths = [Path(p) for p in req.paths]
+                source_paths = [Path(p) for p in paths]
                 scan_result = await asyncio.to_thread(scan_multiple_sources, source_paths)
             else:
                 mp3_paths = None
