@@ -1,8 +1,10 @@
+{% from "weitzelnet/_components.html" import input, btn %}
+
 <!-- Breadcrumb -->
 <nav class="flex items-center gap-1 text-sm mb-3 flex-wrap" aria-label="Breadcrumb">
   <a href="#" hx-get="/browse/"
      hx-target="#file-browser" hx-swap="innerHTML"
-     class="text-accent hover:underline">🏠</a>
+     class="text-accent no-underline hover:underline">🏠</a>
   {% for crumb in crumbs %}
   {% if crumb.name %}
   <span class="text-text-muted">/</span>
@@ -11,23 +13,14 @@
   {% else %}
   <a href="#" hx-get="/browse/{{ crumb.path }}"
      hx-target="#file-browser" hx-swap="innerHTML"
-     class="text-accent hover:underline">{{ crumb.name }}</a>
+     class="text-accent no-underline hover:underline">{{ crumb.name }}</a>
   {% endif %}
   {% endif %}
   {% endfor %}
 </nav>
 
 <!-- Suchfeld -->
-<div class="mb-3">
-  <input type="search"
-         name="q"
-         id="search-input"
-         value="{{ query }}"
-         placeholder="Filtern..."
-         oninput="filterSearch(this.value)"
-         class="w-full px-3 py-2 bg-surface-light border border-border rounded-lg text-sm text-text
-                placeholder:text-text-muted focus:outline-none focus:border-accent">
-</div>
+{{ input("Suche", "q", type="search", placeholder="Filtern...", value=query, id="search-input", attrs={"oninput": "filterSearch(this.value)"}) }}
 
 <!-- Inhalt: Ordner + Dateien als List-View -->
 <div class="max-h-80 overflow-y-auto border border-border rounded-lg">
@@ -93,7 +86,7 @@
 
     <!-- MP3-Badge -->
     {% if item.has_mp3 %}
-    <span class="text-xs text-success font-medium px-1.5 py-0.5 bg-success/10 rounded shrink-0">🎵 MP3</span>
+    <span class="wn-badge wn-badge-success shrink-0">🎵 MP3</span>
     {% endif %}
   </div>
   {% endfor %}
@@ -101,21 +94,13 @@
 
 <!-- Aktionen -->
 <div class="flex gap-2 mt-4 items-center">
-  <div id="multi-select-bar" class="hidden flex items-center gap-3 flex-1">
+  <div id="multi-select-bar" class="wn-hidden flex items-center gap-3 flex-1">
     <span class="text-sm text-text-muted">
       <span id="multi-count">0</span> ausgewählt
     </span>
-    <button type="button" id="scan-selected-btn"
-            onclick="scanSelectedFolders()"
-            class="px-4 py-2 bg-accent text-white text-sm rounded-lg hover:opacity-90 w-full sm:w-auto sm:ml-auto">
-      Ausgewählte scannen
-    </button>
+    {{ btn("Ausgewählte scannen", type="button", id="scan-selected-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "scanSelectedFolders()"}) }}
   </div>
-  <button type="button" id="single-select-btn"
-          onclick="selectFolder('{{ current_path }}'); confirmSelection();"
-          class="px-4 py-2 bg-accent text-white text-sm rounded-lg hover:opacity-90 w-full sm:w-auto sm:ml-auto">
-    Diesen Ordner auswählen
-  </button>
+  {{ btn("Diesen Ordner auswählen", type="button", id="single-select-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "selectFolder('" ~ current_path ~ "'); confirmSelection();"}) }}
 </div>
 
 <script>

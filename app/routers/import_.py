@@ -41,7 +41,8 @@ async def browse(request: Request, path: str = "", q: str = ""):
         target = NAV_ROOT.resolve()
 
     if not target.exists() or not target.is_dir():
-        return JSONResponse(status_code=404, content={"error": "Verzeichnis nicht gefunden"})
+        # 200 + Hinweis statt 404: htmx würde bei 404 nicht tauschen, der Lade-Platzhalter bliebe stehen
+        return render("partials/browse_error.html", {"request": request})
 
     # Breadcrumb bauen (von NAV_ROOT)
     crumbs = []

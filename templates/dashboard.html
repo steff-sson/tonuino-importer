@@ -3,10 +3,11 @@
 {% block title %}Dashboard - TonUINO Importer{% endblock %}
 
 {% block content %}
-<h1 class="text-xl font-semibold text-text mb-4">Übersicht</h1>
+{% from "weitzelnet/_components.html" import btn %}
+<h1 class="wn-page-title">Übersicht</h1>
 
-<div class="bg-surface rounded-xl border border-border shadow-lg shadow-black/15 p-5">
-<h2 class="text-base font-semibold text-text mb-3">Übersicht</h2>
+<div class="wn-card">
+<h2 class="wn-card-title mb-3">Übersicht</h2>
 <div class="grid grid-cols-2 gap-2 sm:gap-4 text-center mb-4">
   <div>
     <div class="text-2xl font-bold text-accent">{{ stats.folders_used }}<span class="text-sm text-text-muted font-normal"> / 99</span></div>
@@ -19,8 +20,8 @@
 </div>
 </div>
 
-<div id="sd" class="bg-surface rounded-xl border border-border shadow-lg shadow-black/15 p-5 mt-4">
-<h2 class="text-base font-semibold text-text mb-3">SD-Ordner</h2>
+<div id="sd" class="wn-card mt-4">
+<h2 class="wn-card-title mb-3">SD-Ordner</h2>
 <p class="text-sm text-text-muted mb-3">{{ folders|length }} Ordner belegt, {{ total_empty }} frei (von 99).</p>
 {% if folders %}
 <div class="overflow-x-auto">
@@ -53,8 +54,5 @@
 {% endif %}
 </div>
 
-<a href="/import"
-   class="flex sm:inline-flex items-center justify-center gap-2 mt-4 w-full sm:w-auto bg-accent text-white px-4 py-2 rounded-lg hover:opacity-90 text-sm">
-  Hörspiel importieren
-</a>
+{{ btn("Hörspiel importieren", href="/import", class="w-full sm:w-auto mt-4") }}
 {% endblock %}

@@ -1,11 +1,9 @@
 /*
- * App-eigenes Tailwind: nur Utilities (kein Preflight, damit die wn-Komponenten
- * aus weitzelnet.css nicht überschrieben werden).
+ * App-eigenes Tailwind: nur Utilities, kein Preflight. Komponenten, Reset und
+ * Seitenlayout kommen aus dem Theme (weitzelnet.css, Layer wn).
  *
  * Die Farbwerte im @theme sind nur Fallback und dienen Tailwind zur Erzeugung der
- * Opacity-Modifier (bg-accent/20). Zur Laufzeit gewinnt das Theme: weitzelnet.css
- * setzt dieselben Variablen unlayered in :root (src/tokens.css). Werte dort ändern
- * = Look-Änderung ohne App-Rebuild.
+ * Opacity-Modifier (bg-accent/20). Zur Laufzeit gewinnt das Theme (src/tokens.css).
  */
 @layer theme, base, utilities;
 
@@ -14,13 +12,6 @@
 @config "../../tailwind.config.js";
 
 @source "../../templates";
-
-/* Mini-Reset statt Preflight (Preflight würde die wn-Komponenten überschreiben).
-   Utilities (layer utilities) haben Vorrang, z. B. hover:underline, bg-accent. */
-@layer base {
-  a { text-decoration: none; }
-  button { background: none; border: 0; padding: 0; }
-}
 
 @theme {
   --color-background: #F4F1DE;

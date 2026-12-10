@@ -3,7 +3,8 @@
 {% block title %}Import - TonUINO Importer{% endblock %}
 
 {% block content %}
-<h1 class="text-xl font-semibold text-text mb-4">Hörspiel importieren</h1>
+{% from "weitzelnet/_components.html" import btn, select, alert %}
+<h1 class="wn-page-title">Hörspiel importieren</h1>
 
 <!-- Step-Indicator -->
 <div class="flex items-center gap-2 mb-5 text-xs" id="step-indicator">
@@ -21,8 +22,8 @@
 <div id="import-flow" data-step="1">
 
 <!-- Phase 1: Quelle wählen -->
-<div id="phase-1" class="bg-surface rounded-xl border border-border shadow-lg shadow-black/15 p-5">
-  <h2 class="text-base font-semibold text-text mb-3">Quelle wählen</h2>
+<div id="phase-1" class="wn-card">
+  <h2 class="wn-card-title mb-3">Quelle wählen</h2>
   <p class="text-xs text-text-muted mb-4">
     <span class="hidden sm:inline">Navigiere zum Ordner mit den MP3-Dateien und klicke auf "Vorschau laden →".</span>
     <span class="sm:hidden">Ordner auswählen oder mehrere mit ☑ markieren.</span>
@@ -33,48 +34,37 @@
        hx-get="/browse/source"
        hx-trigger="load"
        hx-swap="innerHTML">
-    <div class="text-text-muted text-sm py-4 text-center">Lade...</div>
-  </div>
-  
-  <!-- Auswahl-Anzeige -->
-  <div id="selection-display" class="hidden mt-4 p-3 bg-success/10 border border-success/20 rounded-lg">
-    <div class="flex items-center gap-2">
-      <span class="text-success">✓</span>
-      <span class="text-sm text-text flex-1" id="selected-path-text"></span>
-      <button type="button" onclick="clearSelection()" class="text-xs text-accent hover:underline">
-        Zurücksetzen
-      </button>
+    <div class="flex items-center justify-center gap-2 text-text-muted text-sm py-4">
+      <span class="wn-spinner wn-spinner-sm"></span>Lade...
     </div>
   </div>
-  
+
+  <!-- Auswahl-Anzeige -->
+  <div id="selection-display" class="wn-hidden mt-4">
+    {% call alert(variant="success") %}
+    <div class="flex items-center gap-2">
+      <span class="text-sm text-text flex-1 break-all" id="selected-path-text"></span>
+      {{ btn("Zurücksetzen", type="button", variant="secondary", class="text-xs", attrs={"onclick": "clearSelection()"}) }}
+    </div>
+    {% endcall %}
+  </div>
+
   <!-- Action-Button -->
-  <button type="button"
-          id="select-folder-btn"
-          onclick="confirmSelection()"
-          disabled
-          class="w-full mt-4 px-4 py-2 rounded-lg bg-accent text-white text-sm 
-                 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-    <span id="btn-text">Vorschau laden →</span>
-    <svg id="btn-spinner" class="hidden animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-    </svg>
-  </button>
+  {{ btn('<span id="btn-text">Vorschau laden →</span> <span id="btn-spinner" class="wn-hidden wn-spinner wn-spinner-sm"></span>', type="button", id="select-folder-btn", class="w-full mt-4", attrs={"onclick": "confirmSelection()", "disabled": true}) }}
 </div>
 
 <!-- Phase 2: Import vorbereiten -->
-<div id="phase-2" class="hidden">
+<div id="phase-2" class="wn-hidden">
   <!-- Back button provided by preview partial -->
-  
+
   <div id="preview"></div>
-  
-  <div id="import-form-card" class="hidden bg-surface rounded-xl border border-border shadow-lg shadow-black/15 p-5 mt-4">
-    <h2 class="text-base font-semibold text-text mb-3">Importieren</h2>
+
+  <div id="import-form-card" class="wn-hidden wn-card mt-4">
+    <h2 class="wn-card-title mb-3">Importieren</h2>
     <form id="import-form">
       <input type="hidden" name="source" id="import-source">
 
       <div class="mb-4">
-        <label class="block text-sm font-medium text-text mb-1">SD-Karten-Ordner</label>
         <p class="text-xs text-text-muted mb-2">
           Jeder Ordner (01–99) entspricht einer NFC-Karte.
           Wähle einen freien Ordner für dieses Hörspiel.
@@ -82,10 +72,7 @@
         <p class="text-xs text-text-muted mb-2 italic">
           "Frei" = noch keine NFC-Karte programmiert. Bereits belegte Ordner sind grau hinterlegt.
         </p>
-        <select name="sd_folder" id="sd-folder-select"
-                class="px-3 py-3 bg-surface-light border border-border rounded-lg text-text text-base w-full sm:w-auto">
-          <option value="1">Lade Ordner...</option>
-        </select>
+        {{ select("SD-Karten-Ordner", "sd_folder", [("1", "Lade Ordner...")], id="sd-folder-select") }}
       </div>
 
       <div class="flex items-center gap-2 mt-3 mb-4">
@@ -97,15 +84,11 @@
       </div>
 
       <div class="flex flex-col sm:flex-row gap-2">
-        <button type="submit" id="import-btn"
-                class="bg-accent text-white px-4 py-3 rounded-lg hover:opacity-90 text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto">
-          Import starten
-        </button>
-
+        {{ btn("Import starten", type="submit", id="import-btn", class="w-full sm:w-auto py-3 text-base") }}
       </div>
     </form>
 
-    <div id="progress-container" class="hidden mt-4">
+    <div id="progress-container" class="wn-hidden mt-4">
       <div class="bg-surface-light rounded-full h-4 overflow-hidden">
         <div id="progress-bar" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
       </div>
@@ -121,7 +104,13 @@
 {% endblock %}
 
 {% block scripts %}
+{{ super() }}
 <script>
+// Icons in htmx-nachgeladenen Fragmenten (Browser, Vorschau, Hinweise) rendern
+document.body.addEventListener('htmx:afterSwap', function() {
+  if (window.lucide) lucide.createIcons();
+});
+
 let state = {
   selectedPath: null,
   previewData: null,
@@ -175,43 +164,43 @@ function goToStep(step) {
 
 function goToPhase1() {
   setStep(1);
-  document.getElementById('phase-1').classList.remove('hidden');
-  document.getElementById('phase-2').classList.add('hidden');
+  document.getElementById('phase-1').classList.remove('wn-hidden');
+  document.getElementById('phase-2').classList.add('wn-hidden');
   document.getElementById('result').innerHTML = '';
   // Browser + Selection wieder einblenden
-  document.getElementById('file-browser').classList.remove('hidden');
+  document.getElementById('file-browser').classList.remove('wn-hidden');
   if (state.selectedPath) {
-    document.getElementById('selection-display').classList.remove('hidden');
+    document.getElementById('selection-display').classList.remove('wn-hidden');
     document.getElementById('select-folder-btn').disabled = false;
   }
 }
 
 function goToPhase2() {
   setStep(2);
-  document.getElementById('phase-1').classList.add('hidden');
-  document.getElementById('phase-2').classList.remove('hidden');
+  document.getElementById('phase-1').classList.add('wn-hidden');
+  document.getElementById('phase-2').classList.remove('wn-hidden');
 }
 
 // Folder Selection
 function selectFolder(path) {
   state.selectedPath = path;
   document.getElementById('selected-path-text').textContent = path;
-  document.getElementById('selection-display').classList.remove('hidden');
+  document.getElementById('selection-display').classList.remove('wn-hidden');
   document.getElementById('select-folder-btn').disabled = false;
 }
 
 function confirmSelection() {
   if (!state.selectedPath) return;
   goToPhase2();
-  document.getElementById('file-browser').classList.add('hidden');
-  document.getElementById('selection-display').classList.add('hidden');
+  document.getElementById('file-browser').classList.add('wn-hidden');
+  document.getElementById('selection-display').classList.add('wn-hidden');
   document.getElementById('import-source').value = state.selectedPath;
-  document.getElementById('import-form-card').classList.add('hidden');
+  document.getElementById('import-form-card').classList.add('wn-hidden');
   
   // Show loading state
   document.getElementById('select-folder-btn').disabled = true;
   document.getElementById('btn-text').textContent = 'Scanne...';
-  document.getElementById('btn-spinner').classList.remove('hidden');
+  document.getElementById('btn-spinner').classList.remove('wn-hidden');
   
   loadFolders(true);
   
@@ -238,14 +227,14 @@ document.body.addEventListener('htmx:afterRequest', function(evt) {
     
     if (btn) btn.disabled = false;
     if (btnText) btnText.textContent = 'Vorschau laden →';
-    if (btnSpinner) btnSpinner.classList.add('hidden');
+    if (btnSpinner) btnSpinner.classList.add('wn-hidden');
     
     const resp = evt.detail.xhr.responseText;
     const isSplit = resp.includes('data-split="true"');
-    if (resp.includes('bg-error') || isSplit) {
-      document.getElementById('import-form-card')?.classList.add('hidden');
+    if (resp.includes('wn-alert-error') || isSplit) {
+      document.getElementById('import-form-card')?.classList.add('wn-hidden');
     } else {
-      document.getElementById('import-form-card')?.classList.remove('hidden');
+      document.getElementById('import-form-card')?.classList.remove('wn-hidden');
     }
   }
 });
@@ -254,8 +243,8 @@ function clearSelection() {
   state.selectedPath = null;
   window._multiSelectedPaths = new Set();
   updateMultiSelectUI();
-  document.getElementById('selection-display').classList.add('hidden');
-  document.getElementById('file-browser').classList.remove('hidden');
+  document.getElementById('selection-display').classList.add('wn-hidden');
+  document.getElementById('file-browser').classList.remove('wn-hidden');
   document.getElementById('select-folder-btn').disabled = true;
 }
 
@@ -276,13 +265,13 @@ function updateMultiSelectUI() {
   var scanBtn = document.getElementById('scan-selected-btn');
 
   if (count > 0) {
-    if (bar) bar.classList.remove('hidden');
-    if (singleBtn) singleBtn.classList.add('hidden');
+    if (bar) bar.classList.remove('wn-hidden');
+    if (singleBtn) singleBtn.classList.add('wn-hidden');
     if (countEl) countEl.textContent = count;
     if (scanBtn) scanBtn.textContent = 'Ausgewählte scannen (' + count + ')';
   } else {
-    if (bar) bar.classList.add('hidden');
-    if (singleBtn) singleBtn.classList.remove('hidden');
+    if (bar) bar.classList.add('wn-hidden');
+    if (singleBtn) singleBtn.classList.remove('wn-hidden');
   }
 }
 
@@ -294,13 +283,13 @@ function scanSelectedFolders() {
     : paths[0].substring(0, paths[0].lastIndexOf('/'));
   document.getElementById('import-source').value = sourcePath;
   goToPhase2();
-  document.getElementById('file-browser').classList.add('hidden');
-  document.getElementById('selection-display').classList.add('hidden');
-  document.getElementById('import-form-card').classList.add('hidden');
+  document.getElementById('file-browser').classList.add('wn-hidden');
+  document.getElementById('selection-display').classList.add('wn-hidden');
+  document.getElementById('import-form-card').classList.add('wn-hidden');
 
   document.getElementById('select-folder-btn').disabled = true;
   document.getElementById('btn-text').textContent = 'Scanne...';
-  document.getElementById('btn-spinner').classList.remove('hidden');
+  document.getElementById('btn-spinner').classList.remove('wn-hidden');
 
   loadFolders(true);
 
@@ -316,24 +305,24 @@ function scanSelectedFolders() {
   .then(function(html) {
     document.getElementById('select-folder-btn').disabled = false;
     document.getElementById('btn-text').textContent = 'Vorschau laden →';
-    document.getElementById('btn-spinner').classList.add('hidden');
+    document.getElementById('btn-spinner').classList.add('wn-hidden');
 
     var previewEl = document.getElementById('preview');
     if (previewEl) previewEl.outerHTML = html;
 
     var isSplit = html.indexOf('data-split="true"') !== -1;
-    if (html.indexOf('bg-error') !== -1 || isSplit) {
+    if (html.indexOf('wn-alert-error') !== -1 || isSplit) {
       var card = document.getElementById('import-form-card');
-      if (card) card.classList.add('hidden');
+      if (card) card.classList.add('wn-hidden');
     } else {
       var card = document.getElementById('import-form-card');
-      if (card) card.classList.remove('hidden');
+      if (card) card.classList.remove('wn-hidden');
     }
   })
   .catch(function() {
     document.getElementById('select-folder-btn').disabled = false;
     document.getElementById('btn-text').textContent = 'Vorschau laden →';
-    document.getElementById('btn-spinner').classList.add('hidden');
+    document.getElementById('btn-spinner').classList.add('wn-hidden');
   });
 }
 
@@ -441,7 +430,7 @@ function startProgress(taskId, btn) {
     text = document.getElementById('progress-text-split');
   }
 
-  container.classList.remove('hidden');
+  container.classList.remove('wn-hidden');
   // Reset progress bar color (in case previous run ended in error)
   bar.classList.remove('bg-error');
   bar.classList.add('bg-accent');
@@ -453,7 +442,7 @@ function startProgress(taskId, btn) {
     text.textContent = d.file + ' (' + d.current + '/' + d.total + ')';
     var statusEl = document.getElementById('import-status');
     if (statusEl) {
-      statusEl.classList.remove('hidden');
+      statusEl.classList.remove('wn-hidden');
       statusEl.textContent = 'Importiere: ' + d.file + ' (' + d.current + '/' + d.total + ')';
     }
   });
@@ -464,8 +453,8 @@ function startProgress(taskId, btn) {
     source.close();
     if (btn) btn.disabled = false;
 
-    let html = '<div class="mt-4 p-4 bg-success/10 border border-success/20 rounded-lg">';
-    html += '<h3 class="font-semibold text-success mb-2">Fertig</h3>';
+    let html = '<div class="wn-alert wn-alert-success mt-4"><i data-lucide="circle-check" class="wn-icon-sm"></i><div class="wn-alert-body">';
+    html += '<p class="wn-alert-title">Fertig</p>';
 
     if (d.folders) {
       // Multi-folder result
@@ -473,7 +462,7 @@ function startProgress(taskId, btn) {
       html += '<div class="overflow-x-auto mt-3"><table class="text-sm w-full"><thead><tr><th class="text-left py-1 text-text-muted">Ordner</th><th class="text-left py-1 text-text-muted">Tracks</th><th class="text-left py-1 text-text-muted">Folgen</th></tr></thead><tbody>';
       d.folders.forEach(f => {
         html += '<tr>';
-        html += '<td class="py-1"><a href="/sd/' + f.folder_number + '" class="text-accent hover:underline font-mono">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
+        html += '<td class="py-1"><a href="/sd/' + f.folder_number + '" class="text-accent no-underline hover:underline font-mono">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
         html += '<td class="py-1 text-text font-mono">' + f.track_count + '</td>';
         html += '<td class="py-1 text-text text-xs">' + (f.episodes ? f.episodes.map(ep => ep.title).join(', ') : '—') + '</td>';
         html += '</tr>';
@@ -498,12 +487,13 @@ function startProgress(taskId, btn) {
 
     // Link to SD folder (single-folder only)
     if (d.sd_folder) {
-      html += '<p class="mt-2"><a href="/sd/' + d.sd_folder + '" class="text-accent hover:underline text-sm">→ SD-Ordner ansehen</a></p>';
+      html += '<p class="mt-2"><a href="/sd/' + d.sd_folder + '" class="text-accent no-underline hover:underline text-sm">→ SD-Ordner ansehen</a></p>';
     }
 
-    html += '<button onclick="resetAll()" class="inline-flex items-center gap-1 mt-3 text-sm text-accent hover:underline">← Neues Hörspiel importieren</button>';
-    html += '</div>';
+    html += '<button type="button" onclick="resetAll()" class="wn-btn wn-btn-secondary mt-3">← Neues Hörspiel importieren</button>';
+    html += '</div></div>';
     document.getElementById('result').innerHTML = html;
+    if (window.lucide) lucide.createIcons();
   });
   source.addEventListener('error', function(e) {
     const d = JSON.parse(e.data);

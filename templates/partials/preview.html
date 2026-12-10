@@ -1,19 +1,12 @@
-{% from "weitzelnet/_components.html" import card %}
+{% from "weitzelnet/_components.html" import card, alert, btn %}
 
 <div id="preview"{% if split_chunks %} data-split="true"{% endif %}>
-<button type="button"
-        onclick="goToPhase1()"
-        class="text-sm text-text-muted hover:text-accent mb-3 flex items-center gap-1">
-  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 17l-5-5m0 0l5-5m-5 5h12"/>
-  </svg>
-  Andere Quelle wählen
-</button>
+{{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-3", attrs={"onclick": "goToPhase1()"}) }}
 
 {% call card() %}
-<h2 class="text-base font-semibold text-text mb-2">Vorschau</h2>
+<h2 class="wn-card-title mb-2">Vorschau</h2>
 {% if error %}
-<div class="bg-error/10 text-error border border-error/20 rounded-lg p-3 text-sm">{{ error }}</div>
+{{ alert(error, variant="error") }}
 
 {% elif split_chunks %}
 <dl class="text-sm grid grid-cols-2 gap-x-4 gap-y-1 mb-3">
@@ -22,24 +15,20 @@
   <dt class="text-text-muted">Folgen:</dt><dd class="text-text">{{ episodes|length }}</dd>
 </dl>
 
-<div class="bg-warning/10 border border-warning/20 rounded-lg p-3 mb-3">
-  <p class="text-sm font-medium" style="color: var(--color-warning, #d97706);">
-    Hörspiel zu groß für einen Ordner
-  </p>
-  <p class="text-xs text-text-muted mt-1 break-words">
-    {{ total }} Tracks überschreiten das Limit von {{ max_tracks }} pro Ordner.
-    Das Hörspiel wird auf {{ split_chunks|length }} Ordner aufgeteilt:
-  </p>
-</div>
+{% call alert(variant="warning", title="Hörspiel zu groß für einen Ordner") %}
+<p class="wn-alert-text break-words">
+  {{ total }} Tracks überschreiten das Limit von {{ max_tracks }} pro Ordner.
+  Das Hörspiel wird auf {{ split_chunks|length }} Ordner aufgeteilt:
+</p>
+{% endcall %}
 
 {% if free_folders|length < split_chunks|length %}
-<div class="bg-error/10 border border-error/20 rounded-lg p-3 mb-3">
-  <p class="text-sm text-error font-medium">Nicht genügend freie Ordner</p>
-  <p class="text-xs text-text-muted">
-    Benötigt: {{ split_chunks|length }}, verfügbar: {{ free_folders|length }}.
-    Lösche nicht benötigte Ordner oder importiere auf einen anderen Datenträger.
-  </p>
-</div>
+{% call alert(variant="error", title="Nicht genügend freie Ordner") %}
+<p class="wn-alert-text">
+  Benötigt: {{ split_chunks|length }}, verfügbar: {{ free_folders|length }}.
+  Lösche nicht benötigte Ordner oder importiere auf einen anderen Datenträger.
+</p>
+{% endcall %}
 {% else %}
 <div class="overflow-x-auto">
 <table class="w-full text-sm min-w-[320px]">
@@ -54,8 +43,7 @@
     {% for chunk in split_chunks %}
     <tr class="border-b border-border/50">
       <td class="py-2 px-2">
-        <select class="chunk-folder px-3 py-3 bg-surface-light border border-border rounded-lg text-text text-base"
-                data-chunk="{{ loop.index0 }}">
+        <select class="wn-select chunk-folder w-auto" data-chunk="{{ loop.index0 }}">
           {% for f in free_folders %}
           <option value="{{ f }}" {% if f == chunk.folder_number %}selected{% endif %}>
             {{ '%02d' % f }}
@@ -84,7 +72,7 @@
 </table>
 </div>
 
-<div id="progress-container-split" class="hidden mt-4">
+<div id="progress-container-split" class="wn-hidden mt-4">
   <div class="bg-surface-light rounded-full h-4 overflow-hidden">
     <div id="progress-bar-split" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
   </div>
@@ -101,12 +89,7 @@
   </label>
 </div>
 
-<button type="button"
-        id="split-import-btn"
-        onclick="startSplitImport()"
-        class="w-full mt-3 bg-accent text-white px-4 py-2 rounded-lg hover:opacity-90 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
-  Auf {{ split_chunks|length }} Ordner aufteilen & importieren
-</button>
+{{ btn("Auf " ~ split_chunks|length ~ " Ordner aufteilen & importieren", type="button", id="split-import-btn", class="w-full mt-3", attrs={"onclick": "startSplitImport()"}) }}
 
 <p class="text-xs text-text-muted mt-2">
   Belegt danach {{ split_chunks|length }} weitere Ordner.
@@ -115,10 +98,9 @@
 {% endif %}
 
 {% elif total == 0 %}
-<div class="p-4 bg-error/10 border border-error/20 rounded-lg">
-  <p class="text-error font-medium">Keine MP3-Dateien gefunden</p>
-  <p class="text-sm text-text-muted mt-1">Der Ordner enthält keine MP3-Dateien. Wähle einen anderen Ordner.</p>
-</div>
+{% call alert(variant="error", title="Keine MP3-Dateien gefunden") %}
+<p class="wn-alert-text">Der Ordner enthält keine MP3-Dateien. Wähle einen anderen Ordner.</p>
+{% endcall %}
 
 {% else %}
 <dl class="text-sm grid grid-cols-2 gap-x-4 gap-y-1 mb-3">
@@ -140,5 +122,5 @@
 {% endif %}
 {% endif %}
 {% endcall %}
-<div id="import-status" class="hidden text-sm text-text-muted mt-2"></div>
+<div id="import-status" class="wn-hidden text-sm text-text-muted mt-2"></div>
 </div>
