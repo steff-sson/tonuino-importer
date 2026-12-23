@@ -147,6 +147,8 @@ function jobStand(container, state) {
   container.querySelectorAll('[data-job-stand] [data-state]').forEach(function(el) {
     el.classList.toggle('wn-hidden', el.dataset.state !== state);
   });
+  // Die Zeile "Importiere: …" darf nur stehen, solange wirklich importiert wird
+  if (state !== 'running') document.getElementById('import-status')?.classList.add('wn-hidden');
 }
 
 // Phase Navigation
