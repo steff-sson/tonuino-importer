@@ -6,13 +6,13 @@
 {% call card() %}
 <h2 class="wn-card-title mb-2">Vorschau</h2>
 {% if error %}
-{{ alert(error, variant="error") }}
+{{ alert(error, variant="error", class="wrap-anywhere") }}
 
 {% elif split_chunks %}
-<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 mb-4">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 break-words text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 break-words text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 break-words text-text">{{ episodes|length }}</dd>
+<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 mb-4">
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ series }}</dd>
+  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 wrap-anywhere text-text">{{ total }}</dd>
+  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 wrap-anywhere text-text">{{ episodes|length }}</dd>
 </dl>
 
 {% call alert(variant="warning", title="Hörspiel zu groß für einen Ordner") %}
@@ -31,7 +31,7 @@
 {% endcall %}
 {% else %}
 <div class="overflow-x-auto">
-<table class="wn-table min-w-[320px]">
+<table class="wn-table">
   <thead>
     <tr>
       <th>Ordner</th>
@@ -58,7 +58,7 @@
         </div>
       </td>
       <td title="{% for ep in chunk.episodes %}{{ ep.title }}{% if not loop.last %}, {% endif %}{% endfor %}">
-        <div class="line-clamp-3 break-words">
+        <div class="line-clamp-3 wrap-anywhere">
         {% for ep in chunk.episodes[:2] %}
           {{ ep.title }}{% if not loop.last %}, {% endif %}
         {% endfor %}
@@ -85,7 +85,7 @@
   <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer">
     <input type="checkbox" id="split-overwrite" name="overwrite" class="app-check">
   </label>
-  <label for="split-overwrite" class="cursor-pointer">
+  <label for="split-overwrite" class="min-h-11 flex items-center cursor-pointer">
     Bestehende Ordner überschreiben
   </label>
 </div>
@@ -104,10 +104,10 @@
 {% endcall %}
 
 {% else %}
-<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 mb-4">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 break-words text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 break-words text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 break-words text-text">{{ episodes|length }}</dd>
+<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 mb-4">
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ series }}</dd>
+  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 wrap-anywhere text-text">{{ total }}</dd>
+  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 wrap-anywhere text-text">{{ episodes|length }}</dd>
 </dl>
 
 {% if tracks|length > 0 %}

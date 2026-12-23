@@ -35,7 +35,7 @@
     <tr class="hover:bg-surface-light cursor-pointer"
         onclick="location.href='/sd/{{ folder.number }}'">
       <td class="font-bold">{{ '%02d' % folder.number }}</td>
-      <td><a href="/sd/{{ folder.number }}" class="app-table-link"><span class="line-clamp-3 break-words">{{ folder.display_title or 'Ohne Titel' }}</span></a></td>
+      <td><a href="/sd/{{ folder.number }}" class="app-table-link"><span class="line-clamp-3 wrap-anywhere">{{ folder.display_title or 'Ohne Titel' }}</span></a></td>
       <td>{{ folder.track_count }}</td>
     </tr>
     {% endfor %}

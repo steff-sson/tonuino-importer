@@ -10,10 +10,10 @@
 {% if detail.import_data %}
 <div class="wn-card">
 <h2 class="wn-card-title">Import-Info</h2>
-<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 m-0">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 break-words">{{ detail.import_data.series }}</dd>
-  <dt class="text-text-muted">Importiert:</dt><dd class="m-0 break-words">{{ detail.import_data.imported_at[:10] }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 break-words">{{ detail.import_data.total_tracks }}</dd>
+<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 m-0">
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere">{{ detail.import_data.series }}</dd>
+  <dt class="text-text-muted">Importiert:</dt><dd class="m-0 wrap-anywhere">{{ detail.import_data.imported_at[:10] }}</dd>
+  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 wrap-anywhere">{{ detail.import_data.total_tracks }}</dd>
 </dl>
 </div>
 {% endif %}
@@ -22,7 +22,7 @@
 <div class="wn-card">
 <h2 class="wn-card-title">Folgen & Track-Zuordnung</h2>
 <div class="overflow-x-auto">
-<table class="wn-table min-w-[320px]">
+<table class="wn-table">
   <thead>
     <tr>
       <th>Folge</th>
@@ -33,7 +33,7 @@
   <tbody>
     {% for ep in detail.episodes %}
     <tr>
-      <td title="{{ ep.title }}"><div class="line-clamp-3 break-words">{{ ep.title }}</div></td>
+      <td title="{{ ep.title }}"><div class="line-clamp-3 wrap-anywhere">{{ ep.title }}</div></td>
       <td class="whitespace-nowrap">{{ '%03d' % ep.track_start }}–{{ '%03d' % ep.track_end }}</td>
       <td>{{ ep.track_end - ep.track_start + 1 }}</td>
     </tr>
@@ -62,7 +62,7 @@ function clearFolder(num) {
 
 <div class="overflow-x-auto">
 <div class="max-h-96 overflow-y-auto">
-<table class="wn-table min-w-[320px]">
+<table class="wn-table">
   <thead class="sticky top-0 bg-background">
     <tr>
       <th>Nr.</th>
@@ -74,7 +74,7 @@ function clearFolder(num) {
     {% for t in detail.tracks %}
     <tr>
       <td>{{ '%03d' % t.num }}</td>
-      <td title="{{ t.name }}"><div class="line-clamp-3 break-words">{{ t.name }}</div></td>
+      <td title="{{ t.name }}"><div class="line-clamp-3 wrap-anywhere">{{ t.name }}</div></td>
       <td class="text-text-muted whitespace-nowrap">{{ t.size_kb }} KB</td>
     </tr>
     {% endfor %}

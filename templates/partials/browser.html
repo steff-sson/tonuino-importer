@@ -9,11 +9,11 @@
   {% if crumb.name %}
   <span class="text-text-muted">/</span>
   {% if loop.last %}
-  <span class="text-text font-medium">{{ crumb.name }}</span>
+  <span class="min-w-0 wrap-anywhere text-text font-medium">{{ crumb.name }}</span>
   {% else %}
   <a href="#" hx-get="/browse/{{ crumb.path|urlencode }}"
      hx-target="#file-browser" hx-swap="innerHTML"
-     class="inline-flex items-center min-h-11 text-orange">{{ crumb.name }}</a>
+     class="inline-flex items-center justify-center min-w-11 min-h-11 text-orange">{{ crumb.name }}</a>
   {% endif %}
   {% endif %}
   {% endfor %}
@@ -94,7 +94,7 @@
 <!-- Aktionen -->
 <div class="flex gap-2 mt-4 items-center">
   <div id="multi-select-bar" class="wn-hidden flex items-center gap-3 flex-1">
-    <span class="text-text-muted">
+    <span class="shrink-0 whitespace-nowrap text-text-muted">
       <span id="multi-count">0</span> ausgewählt
     </span>
     {{ btn("Ausgewählte scannen", type="button", id="scan-selected-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "scanSelectedFolders()"}) }}

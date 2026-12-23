@@ -71,7 +71,7 @@
           Wähle einen freien Ordner für dieses Hörspiel.
         </p>
         <p class="wn-card-text mb-3">
-          "Frei" = noch keine NFC-Karte programmiert. Bereits belegte Ordner sind grau hinterlegt.
+          "Frei" = noch keine NFC-Karte programmiert. Bei belegten Ordnern steht dabei, was drin ist.
         </p>
         {{ select("SD-Karten-Ordner", "sd_folder", [("1", "Lade Ordner...")], id="sd-folder-select") }}
       </div>
@@ -138,6 +138,9 @@ function updateStepIndicator(step) {
     // Erledigte Schritte sind anklickbar, der aktuelle und kommende nicht
     el.dataset.state = num < step ? 'done' : num === step ? 'current' : 'next';
     el.onclick = num < step ? () => goToStep(num) : null;
+    el.onkeydown = num < step ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToStep(num); } } : null;
+    if (num < step) { el.tabIndex = 0; el.setAttribute('role', 'button'); }
+    else { el.removeAttribute('tabindex'); el.removeAttribute('role'); }
     el.querySelector('.app-step-circle').textContent = num < step ? '✓' : num;
   });
 }
@@ -172,9 +175,15 @@ function goToPhase1() {
 
 function goToPhase2() {
   setStep(2);
+  // Stand eines beendeten Imports nicht in die nächste Vorschau mitnehmen
+  if (!document.getElementById('import-btn').disabled) document.getElementById('progress-container').classList.add('wn-hidden');
   document.getElementById('phase-1').classList.add('wn-hidden');
   document.getElementById('phase-2').classList.remove('wn-hidden');
 }
+
+// Ladezustand dort zeigen, wo gerade hingeschaut wird
+const SCANNING = '<div class="flex items-center justify-center gap-2 text-text-muted py-4" role="status"><span class="wn-spinner wn-spinner-sm"></span>Scanne...</div>';
+const SCAN_FAILED = '<div class="wn-alert wn-alert-error" role="alert"><div class="wn-alert-body"><p class="wn-alert-text">Der Ordner ließ sich nicht lesen. Versuch es noch einmal.</p></div></div>';
 
 // Folder Selection
 function selectFolder(path) {
@@ -202,7 +211,7 @@ function confirmSelection() {
   // Clear preview before scan
   const preview = document.getElementById('preview');
   if (preview) {
-    preview.innerHTML = '';
+    preview.innerHTML = SCANNING;
   }
   
   htmx.ajax('POST', '/api/scan', {
@@ -226,7 +235,8 @@ document.body.addEventListener('htmx:afterRequest', function(evt) {
     
     const resp = evt.detail.xhr.responseText;
     const isSplit = resp.includes('data-split="true"');
-    if (resp.includes('wn-alert-error') || isSplit) {
+    if (!evt.detail.successful) document.getElementById('preview').innerHTML = SCAN_FAILED;
+    if (!evt.detail.successful || resp.includes('wn-alert-error') || isSplit) {
       document.getElementById('import-form-card')?.classList.add('wn-hidden');
     } else {
       document.getElementById('import-form-card')?.classList.remove('wn-hidden');
@@ -289,21 +299,22 @@ function scanSelectedFolders() {
   loadFolders(true);
 
   var preview = document.getElementById('preview');
-  if (preview) preview.innerHTML = '';
+  if (preview) preview.innerHTML = SCANNING;
 
   fetch('/api/scan-multiple', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({paths: paths})
   })
-  .then(function(r) { return r.text(); })
+  .then(function(r) { if (!r.ok) throw new Error(r.status); return r.text(); })
   .then(function(html) {
-    document.getElementById('select-folder-btn').disabled = false;
+    document.getElementById('select-folder-btn').disabled = !state.selectedPath;
     document.getElementById('btn-text').textContent = 'Vorschau laden →';
     document.getElementById('btn-spinner').classList.add('wn-hidden');
 
     var previewEl = document.getElementById('preview');
     if (previewEl) previewEl.outerHTML = html;
+    if (window.lucide) lucide.createIcons();
 
     var isSplit = html.indexOf('data-split="true"') !== -1;
     if (html.indexOf('wn-alert-error') !== -1 || isSplit) {
@@ -315,10 +326,19 @@ function scanSelectedFolders() {
     }
   })
   .catch(function() {
-    document.getElementById('select-folder-btn').disabled = false;
+    document.getElementById('select-folder-btn').disabled = !state.selectedPath;
     document.getElementById('btn-text').textContent = 'Vorschau laden →';
     document.getElementById('btn-spinner').classList.add('wn-hidden');
+    var previewEl = document.getElementById('preview');
+    if (previewEl) previewEl.innerHTML = SCAN_FAILED;
   });
+}
+
+// Knopf wieder freigeben, mit seiner ursprünglichen Beschriftung
+function release(btn) {
+  if (!btn) return;
+  btn.disabled = false;
+  if (btn.dataset.label) btn.textContent = btn.dataset.label;
 }
 
 function startSplitImport() {
@@ -328,6 +348,7 @@ function startSplitImport() {
   const overwrite = document.getElementById('split-overwrite')?.checked || false;
   const btn = document.getElementById('split-import-btn');
   btn.disabled = true;
+  btn.dataset.label = btn.textContent;
   btn.textContent = 'Importiere...';
 
   // Einsammeln der gewählten Ordner
@@ -353,15 +374,9 @@ function startSplitImport() {
   .then(r => r.json())
   .then(data => {
     if (data.task_id) startProgress(data.task_id, btn);
-    else {
-      btn.disabled = false;
-      btn.textContent = 'Aufteilen & importieren';
-    }
+    else release(btn);
   })
-  .catch(() => {
-    btn.disabled = false;
-    btn.textContent = 'Aufteilen & importieren';
-  });
+  .catch(() => release(btn));
 }
 
 // Load SD folder list
@@ -414,16 +429,11 @@ document.getElementById('import-form')?.addEventListener('submit', function(e) {
 
 
 function startProgress(taskId, btn) {
-  var container = document.getElementById('progress-container');
-  var bar = document.getElementById('progress-bar');
-  var text = document.getElementById('progress-text');
-
-  // Fallback: split-import uses different IDs in preview.html
-  if (!container) {
-    container = document.getElementById('progress-container-split');
-    bar = document.getElementById('progress-bar-split');
-    text = document.getElementById('progress-text-split');
-  }
+  // Aufteilen hat eine eigene Anzeige in preview.html; die Karte mit der anderen ist dann ausgeblendet
+  var suffix = btn && btn.id === 'split-import-btn' ? '-split' : '';
+  var container = document.getElementById('progress-container' + suffix);
+  var bar = document.getElementById('progress-bar' + suffix);
+  var text = document.getElementById('progress-text' + suffix);
 
   container.classList.remove('wn-hidden');
   jobStand(container, 'running');
@@ -450,7 +460,7 @@ function startProgress(taskId, btn) {
     bar.style.width = '100%';
     text.textContent = 'Abgeschlossen!';
     source.close();
-    if (btn) btn.disabled = false;
+    release(btn);
 
     let html = '<div class="wn-alert wn-alert-success mt-4"><i data-lucide="circle-check" class="wn-icon-sm"></i><div class="wn-alert-body">';
     html += '<p class="wn-alert-title">Fertig</p>';
@@ -461,9 +471,9 @@ function startProgress(taskId, btn) {
       html += '<div class="overflow-x-auto mt-3"><table class="wn-table"><thead><tr><th>Ordner</th><th>Tracks</th><th>Folgen</th></tr></thead><tbody>';
       d.folders.forEach(f => {
         html += '<tr>';
-        html += '<td><a href="/sd/' + f.folder_number + '" class="text-orange no-underline hover:underline">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
+        html += '<td><a href="/sd/' + f.folder_number + '" class="inline-flex items-center min-w-11 min-h-11 text-orange no-underline hover:underline focus-visible:-outline-offset-3">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
         html += '<td>' + f.track_count + '</td>';
-        html += '<td>' + (f.episodes ? f.episodes.map(ep => esc(ep.title)).join(', ') : '—') + '</td>';
+        html += '<td class="wrap-anywhere">' + (f.episodes ? f.episodes.map(ep => esc(ep.title)).join(', ') : '—') + '</td>';
         html += '</tr>';
       });
       html += '</tbody></table></div>';
@@ -479,14 +489,14 @@ function startProgress(taskId, btn) {
       html += '<p class="wn-alert-text mt-2 mb-1">Track-Nummern für deine NFC-Karten:</p>';
       html += '<div class="overflow-x-auto mt-2"><table class="wn-table"><thead><tr><th>Folge</th><th>Track-Nr. (erster–letzter)</th></tr></thead><tbody>';
       d.episodes.forEach(ep => {
-        html += '<tr><td>' + esc(ep.title) + '</td><td>' + String(ep.track_start).padStart(3,'0') + '-' + String(ep.track_end).padStart(3,'0') + '</td></tr>';
+        html += '<tr><td class="wrap-anywhere">' + esc(ep.title) + '</td><td>' + String(ep.track_start).padStart(3,'0') + '-' + String(ep.track_end).padStart(3,'0') + '</td></tr>';
       });
       html += '</tbody></table></div>';
     }
 
     // Link to SD folder (single-folder only)
     if (d.sd_folder) {
-      html += '<p class="mt-2"><a href="/sd/' + d.sd_folder + '" class="text-orange">→ SD-Ordner ansehen</a></p>';
+      html += '<p class="mt-2"><a href="/sd/' + d.sd_folder + '" class="inline-flex items-center min-h-11 text-orange">→ SD-Ordner ansehen</a></p>';
     }
 
     html += '<button type="button" onclick="resetAll()" class="wn-btn wn-btn-secondary mt-3">← Neues Hörspiel importieren</button>';
@@ -499,7 +509,7 @@ function startProgress(taskId, btn) {
       // Verbindungsfehler des Browsers, keine Meldung der App: nichts behaupten
       jobStand(container, null);
       text.textContent = 'Verbindung unterbrochen, Stand unbekannt.';
-      if (source.readyState === EventSource.CLOSED && btn) btn.disabled = false;
+      if (source.readyState === EventSource.CLOSED) release(btn);
       return;
     }
     const d = JSON.parse(e.data);
@@ -508,7 +518,7 @@ function startProgress(taskId, btn) {
     bar.classList.remove('bg-accent');
     bar.classList.add('bg-error');
     source.close();
-    if (btn) btn.disabled = false;
+    release(btn);
   });
 }
 

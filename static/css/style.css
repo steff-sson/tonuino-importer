@@ -35,7 +35,7 @@
 .wn-mobile-header .app-brand-name { max-width: 7rem; font-size: 0.9375rem; }
 
 /* Schritte beim Import: der aktuelle ist eingekreist, erledigte sind anklickbar */
-.app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); color: var(--color-text-muted); }
+.app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); min-height: var(--wn-touch-min); color: var(--color-text-muted); }
 .app-step[data-state="current"] { color: var(--color-text); font-weight: 700; }
 .app-step[data-state="done"] {
   color: var(--color-text);
@@ -66,6 +66,8 @@
     text-align: left;
     cursor: pointer;
   }
+  /* Der Dateibrowser scrollt: ein außen liegender Fokusrahmen würde abgeschnitten */
+  .app-plain:focus-visible { outline-offset: -3px; }
 }
 
 /* Tabellenzellen mit Link: ruhige Schrift, volle Trefferhöhe */
