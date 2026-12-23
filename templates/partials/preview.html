@@ -1,7 +1,7 @@
 {% from "weitzelnet/_components.html" import card, alert, btn %}
 
 <div id="preview"{% if split_chunks %} data-split="true"{% endif %}>
-{{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-3", attrs={"onclick": "goToPhase1()"}) }}
+{{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-6", attrs={"onclick": "goToPhase1()"}) }}
 
 {% call card() %}
 <h2 class="wn-card-title mb-2">Vorschau</h2>
@@ -9,10 +9,10 @@
 {{ alert(error, variant="error") }}
 
 {% elif split_chunks %}
-<dl class="text-sm grid grid-cols-2 gap-x-4 gap-y-1 mb-3">
-  <dt class="text-text-muted">Serie:</dt><dd class="text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="text-text">{{ episodes|length }}</dd>
+<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 mb-4">
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 break-words text-text font-semibold">{{ series }}</dd>
+  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 break-words text-text">{{ total }}</dd>
+  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 break-words text-text">{{ episodes|length }}</dd>
 </dl>
 
 {% call alert(variant="warning", title="Hörspiel zu groß für einen Ordner") %}
@@ -31,19 +31,19 @@
 {% endcall %}
 {% else %}
 <div class="overflow-x-auto">
-<table class="w-full text-sm min-w-[320px]">
+<table class="wn-table min-w-[320px]">
   <thead>
-    <tr class="border-b border-border">
-      <th class="text-left py-2 px-2 text-text-muted font-medium">Ordner</th>
-      <th class="text-left py-2 px-2 text-text-muted font-medium w-16">Tracks</th>
-      <th class="text-left py-2 px-3 text-text-muted font-medium">Folgen</th>
+    <tr>
+      <th>Ordner</th>
+      <th class="w-16">Tracks</th>
+      <th>Folgen</th>
     </tr>
   </thead>
   <tbody>
     {% for chunk in split_chunks %}
-    <tr class="border-b border-border/50">
-      <td class="py-2 px-2">
-        <select class="wn-select chunk-folder w-auto" data-chunk="{{ loop.index0 }}">
+    <tr>
+      <td>
+        <select class="wn-select chunk-folder w-auto" data-chunk="{{ loop.index0 }}" aria-label="Zielordner für Teil {{ loop.index }}">
           {% for f in free_folders %}
           <option value="{{ f }}" {% if f == chunk.folder_number %}selected{% endif %}>
             {{ '%02d' % f }}
@@ -51,20 +51,21 @@
           {% endfor %}
         </select>
       </td>
-      <td class="py-2 px-2 font-mono text-text">
-        <div class="text-sm font-bold">{{ chunk.track_count }}</div>
-        <div class="text-[10px] text-text-muted whitespace-nowrap">
+      <td>
+        <div class="font-bold">{{ chunk.track_count }}</div>
+        <div class="text-sm text-text-muted whitespace-nowrap">
           {{ '%03d' % chunk.track_start }}–{{ '%03d' % chunk.track_end }}
         </div>
       </td>
-      <td class="py-2 px-3 text-text text-xs line-clamp-3 break-words min-w-0"
-          title="{% for ep in chunk.episodes %}{{ ep.title }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      <td title="{% for ep in chunk.episodes %}{{ ep.title }}{% if not loop.last %}, {% endif %}{% endfor %}">
+        <div class="line-clamp-3 break-words">
         {% for ep in chunk.episodes[:2] %}
           {{ ep.title }}{% if not loop.last %}, {% endif %}
         {% endfor %}
         {% if chunk.episodes|length > 2 %}
           <span class="text-text-muted">+{{ chunk.episodes|length - 2 }}</span>
         {% endif %}
+        </div>
       </td>
     </tr>
     {% endfor %}
@@ -73,25 +74,25 @@
 </div>
 
 <div id="progress-container-split" class="wn-hidden mt-4">
+  {% include "partials/job_stand.html" %}
   <div class="bg-surface-light rounded-full h-4 overflow-hidden">
     <div id="progress-bar-split" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
   </div>
-  <p id="progress-text-split" class="text-sm text-text-muted mt-1"></p>
+  <p id="progress-text-split" class="wn-card-text mt-1 break-words"></p>
 </div>
 
 <div class="flex items-center gap-2 mt-4 mb-3">
   <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer">
-    <input type="checkbox" id="split-overwrite" name="overwrite"
-           class="rounded border-border bg-surface-light text-accent focus:ring-accent w-5 h-5">
+    <input type="checkbox" id="split-overwrite" name="overwrite" class="app-check">
   </label>
-  <label for="split-overwrite" class="text-sm text-text-muted">
+  <label for="split-overwrite" class="cursor-pointer">
     Bestehende Ordner überschreiben
   </label>
 </div>
 
 {{ btn("Auf " ~ split_chunks|length ~ " Ordner aufteilen & importieren", type="button", id="split-import-btn", class="w-full mt-3", attrs={"onclick": "startSplitImport()"}) }}
 
-<p class="text-xs text-text-muted mt-2">
+<p class="wn-card-text mt-2">
   Belegt danach {{ split_chunks|length }} weitere Ordner.
   {{ free_folders|length - split_chunks|length }} bleiben frei.
 </p>
@@ -103,15 +104,15 @@
 {% endcall %}
 
 {% else %}
-<dl class="text-sm grid grid-cols-2 gap-x-4 gap-y-1 mb-3">
-  <dt class="text-text-muted">Serie:</dt><dd class="text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="text-text">{{ episodes|length }}</dd>
+<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 mb-4">
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 break-words text-text font-semibold">{{ series }}</dd>
+  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 break-words text-text">{{ total }}</dd>
+  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 break-words text-text">{{ episodes|length }}</dd>
 </dl>
 
 {% if tracks|length > 0 %}
-<p class="text-xs text-text-muted mb-2">So werden die Dateien umbenannt:</p>
-<div class="bg-surface-light rounded-lg p-3 font-mono text-xs text-text space-y-1 overflow-x-auto">
+<p class="wn-card-text mb-2">So werden die Dateien umbenannt:</p>
+<div class="bg-surface-light rounded-lg p-3 font-mono text-sm text-text space-y-1 overflow-x-auto">
   {% for t in tracks[:3] %}
   <div class="whitespace-nowrap">{{ t.dest_preview }}</div>
   {% endfor %}
@@ -122,5 +123,5 @@
 {% endif %}
 {% endif %}
 {% endcall %}
-<div id="import-status" class="wn-hidden text-sm text-text-muted mt-2"></div>
+<div id="import-status" class="wn-hidden wn-card-text mt-2 break-words"></div>
 </div>

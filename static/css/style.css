@@ -1,9 +1,6 @@
 /*
  * App-eigenes Tailwind: nur Utilities, kein Preflight. Komponenten, Reset und
  * Seitenlayout kommen aus dem Theme (weitzelnet.css, Layer wn).
- *
- * Die Farbwerte im @theme sind nur Fallback und dienen Tailwind zur Erzeugung der
- * Opacity-Modifier (bg-accent/20). Zur Laufzeit gewinnt das Theme (src/tokens.css).
  */
 @layer theme, base, utilities;
 
@@ -13,16 +10,64 @@
 
 @source "../../templates";
 
-@theme {
-  --color-background: #F4F1DE;
-  --color-surface: #ffffff;
-  --color-surface-light: #f8f6ee;
-  --color-border: #e6e0c5;
-  --color-text: #3D405B;
-  --color-text-muted: #7a7d94;
-  --color-accent: #3D405B;
-  --color-orange: #E79B85;
-  --color-success: #81B29A;
-  --color-error: #dc2626;
-  --color-warning: #f59e0b;
+/*
+ * Nur die Farbnamen, damit Tailwind die Utilities dazu erzeugt (bg-accent/20 usw.).
+ * Werte stehen allein im Theme (tokens.css) und wechseln mit hell/dunkel.
+ * accent ist Fläche, orange ist Schrift.
+ */
+@theme inline reference {
+  --color-background: var(--color-background);
+  --color-surface: var(--color-surface);
+  --color-surface-light: var(--color-surface-light);
+  --color-border: var(--color-border);
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent);
+  --color-orange: var(--color-orange);
+  --color-success: var(--color-success);
+  --color-error: var(--color-error);
 }
+
+/* Seitenleiste: Schriftzug, darunter der App-Name */
+.app-brand { display: flex; flex-direction: column; align-items: flex-start; }
+.app-brand-name { font-family: var(--font-sans); font-size: 1rem; color: var(--color-text-muted); text-decoration: none; }
+
+/* Schritte beim Import: der aktuelle ist eingekreist, erledigte sind anklickbar */
+.app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); color: var(--color-text-muted); }
+.app-step[data-state="current"] { color: var(--color-text); font-weight: 700; }
+.app-step[data-state="done"] {
+  color: var(--color-text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.app-step-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-full);
+}
+.app-step[data-state="current"] .app-step-circle { border-color: var(--color-text); }
+
+.app-check { width: 1.25rem; height: 1.25rem; flex-shrink: 0; margin: 0; accent-color: var(--color-accent); }
+
+/* Knöpfe ohne Knopf-Aussehen (Ordnerzeilen im Dateibrowser) */
+.app-plain {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Tabellenzellen mit Link: ruhige Schrift, volle Trefferhöhe */
+.app-table-link { display: inline-flex; align-items: center; min-height: var(--wn-touch-min); color: var(--color-text); }
+
+/* Breite Tabellen scrollen in ihrem eigenen Kasten */
+.overflow-x-auto { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+.overflow-x-auto::-webkit-scrollbar { height: 4px; }
+.overflow-x-auto::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 2px; }

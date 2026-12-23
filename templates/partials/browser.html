@@ -1,10 +1,10 @@
 {% from "weitzelnet/_components.html" import input, btn %}
 
 <!-- Breadcrumb -->
-<nav class="flex items-center gap-1 text-sm mb-3 flex-wrap" aria-label="Breadcrumb">
+<nav class="flex items-center gap-2 mb-3 flex-wrap" aria-label="Breadcrumb">
   <a href="#" hx-get="/browse/"
      hx-target="#file-browser" hx-swap="innerHTML"
-     class="text-accent no-underline hover:underline">🏠</a>
+     class="inline-flex items-center justify-center min-w-11 min-h-11 text-orange" aria-label="Start" title="Start"><i data-lucide="house" class="wn-icon-sm"></i></a>
   {% for crumb in crumbs %}
   {% if crumb.name %}
   <span class="text-text-muted">/</span>
@@ -13,7 +13,7 @@
   {% else %}
   <a href="#" hx-get="/browse/{{ crumb.path|urlencode }}"
      hx-target="#file-browser" hx-swap="innerHTML"
-     class="text-accent no-underline hover:underline">{{ crumb.name }}</a>
+     class="inline-flex items-center min-h-11 text-orange">{{ crumb.name }}</a>
   {% endif %}
   {% endif %}
   {% endfor %}
@@ -25,18 +25,18 @@
 <!-- Inhalt: Ordner + Dateien als List-View -->
 <div class="max-h-80 overflow-y-auto border border-border rounded-lg">
   {% if not items %}
-    <div class="p-4 text-sm text-text-muted text-center">Keine Einträge</div>
+    <div class="p-4 text-text-muted text-center">Keine Einträge</div>
   {% endif %}
   {% if parent_path is not none %}
-  <div class="flex items-center gap-2 px-3 py-2 border-b border-border hover:bg-surface-light cursor-pointer"
+  <button type="button" class="app-plain flex w-full items-center gap-2 min-h-11 px-3 py-2 border-b border-solid border-border hover:bg-surface-light"
        hx-get="/browse/{{ parent_path|urlencode }}"
        hx-target="#file-browser"
        hx-swap="innerHTML">
     <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
     </svg>
-    <span class="text-sm text-text-muted font-medium">..</span>
-  </div>
+    <span class="text-text-muted font-medium">.. (eine Ebene höher)</span>
+  </button>
   {% endif %}
   {% for item in items %}
   <div class="flex items-center gap-2 px-3 py-3 border-b border-border last:border-b-0
@@ -53,14 +53,14 @@
     <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer"
            onclick="event.stopPropagation()">
       <input type="checkbox"
-             class="multi-select-checkbox rounded border-border bg-surface-light text-accent shrink-0 focus:ring-accent w-5 h-5"
+             class="multi-select-checkbox app-check" aria-label="{{ item.name }} markieren"
              value="{{ item.rel_path }}"
              onchange="toggleMultiSelect(this)">
     </label>
     {% endif %}
     <!-- Icon -->
     {% if item.type == "folder" %}
-    <svg class="w-4 h-4 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
     </svg>
     {% else %}
@@ -70,23 +70,22 @@
     {% endif %}
 
     <!-- Name + Navigation -->
-    <span class="text-sm text-text flex-1 line-clamp-2 break-words min-w-0
-                 {% if item.type == 'folder' %}
-                 hover:text-accent
-                 {% endif %}"
-          {% if item.type == 'folder' %}
+    {% if item.type == 'folder' %}
+    <button type="button" class="app-plain flex-1 min-w-0 min-h-11 line-clamp-2 break-words hover:text-orange"
           hx-get="/browse/{{ item.rel_path|urlencode }}"
           hx-target="#file-browser"
           hx-swap="innerHTML"
           hx-push-url="false"
-          onclick='selectFolder({{ item.rel_path|tojson }})'
-          {% endif %}>
+          onclick='selectFolder({{ item.rel_path|tojson }})'>
       {{ item.name }}
-    </span>
+    </button>
+    {% else %}
+    <span class="flex-1 min-w-0 line-clamp-2 break-words">{{ item.name }}</span>
+    {% endif %}
 
     <!-- MP3-Badge -->
     {% if item.has_mp3 %}
-    <span class="wn-badge wn-badge-success shrink-0">🎵 MP3</span>
+    <span class="wn-tag shrink-0">MP3</span>
     {% endif %}
   </div>
   {% endfor %}
@@ -95,7 +94,7 @@
 <!-- Aktionen -->
 <div class="flex gap-2 mt-4 items-center">
   <div id="multi-select-bar" class="wn-hidden flex items-center gap-3 flex-1">
-    <span class="text-sm text-text-muted">
+    <span class="text-text-muted">
       <span id="multi-count">0</span> ausgewählt
     </span>
     {{ btn("Ausgewählte scannen", type="button", id="scan-selected-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "scanSelectedFolders()"}) }}

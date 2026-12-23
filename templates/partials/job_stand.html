@@ -1,0 +1,7 @@
+{# Stand eines Imports. JS zeigt genau einen; ohne Verbindung keinen, weil der Stand dann unbekannt ist. #}
+{% from "weitzelnet/_components.html" import stand %}
+<div class="mb-2" data-job-stand role="status">
+  {{ stand("laeuft", label="importiert gerade", class="wn-hidden", attrs={"data-state": "running"}) }}
+  {{ stand("laeuft", label="fertig", class="wn-hidden", attrs={"data-state": "complete"}) }}
+  {{ stand("liegt", label="abgebrochen", class="wn-hidden", attrs={"data-state": "error"}) }}
+</div>
