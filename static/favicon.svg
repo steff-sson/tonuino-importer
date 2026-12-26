@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">
+  <title>TonUINO Importer</title>
+  <rect width="16" height="16" rx="3.5" fill="#d99000"/>
+  <path fill="#171415" d="M5 3h9v8h-2V6H7v5H5Z"/>
+  <circle cx="4.75" cy="11.25" r="2.25" fill="#171415"/>
+  <circle cx="11.75" cy="11.25" r="2.25" fill="#171415"/>
+</svg>
