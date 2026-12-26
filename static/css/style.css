@@ -28,11 +28,8 @@
   --color-error: var(--color-error);
 }
 
-/* Schriftzug mit App-Name: in der Seitenleiste darunter, in der mobilen Kopfzeile daneben */
-.app-brand { display: flex; flex-direction: column; align-items: flex-start; }
-.app-brand-name { font-family: var(--font-sans); font-size: 1rem; line-height: 1.2; color: var(--color-text-muted); }
-.wn-mobile-header .app-brand { flex-direction: row; align-items: center; gap: calc(var(--spacing) * 2); }
-.wn-mobile-header .app-brand-name { max-width: 7rem; font-size: 0.9375rem; }
+/* App-Titel in Seitenleiste und mobiler Kopfzeile, Link zur Startseite */
+.app-title { display: inline-flex; align-items: center; min-height: var(--wn-touch-min); }
 
 /* Schritte beim Import: der aktuelle ist eingekreist, erledigte sind anklickbar */
 .app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); min-height: var(--wn-touch-min); color: var(--color-text-muted); }
