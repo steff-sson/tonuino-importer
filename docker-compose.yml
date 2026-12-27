@@ -8,9 +8,12 @@ services:
       - TZ=Europe/Berlin
       - SOURCE_DIR=/source
       - DEST_DIR=/app/sd-card-complete
+      - DATA_DIR=/app/data
+      - PUBLIC_ORIGIN=https://<your-domain>
     volumes:
       - /srv/nfs/hoerspiele:/source:ro
       - ./sd-card-complete:/app/sd-card-complete
+      - ./data:/app/data
       - /media/usb/SD-CARD:/media/usb/SD-CARD
     ports:
       - "8501:8501"

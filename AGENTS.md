@@ -17,11 +17,15 @@ app/
 ├── scanner.py       # Quell-Ordner scannen (natsort)
 ├── importer.py      # Tracks kopieren + umbenennen
 ├── overview.py      # SD-Ordner-Details aus Dateisystem
+├── kopplung.py      # Kopplungscode der TonUINO-App: Hash in DATA_DIR, Prüfung, Origin
+├── karten.py        # Liste für die App (GET /api/karten), Prüfung der .import.json
 ├── render.py        # Jinja2 Helper
 └── routers/
     ├── dashboard.py # GET / — Dashboard + SD-Übersicht + Tabellen-Daten
     ├── import_.py   # GET /import, POST /api/scan, POST /api/import/start
-    └── sd.py        # GET /sd, GET /sd/{n}
+    ├── sd.py        # GET /sd, GET /sd/{n}
+    ├── karten.py    # GET /api/karten (Bearer-Code, ohne Authelia)
+    └── koppeln.py   # GET /koppeln, POST /koppeln/code, POST /koppeln/aufheben
 templates/           # Jinja2 Templates
 static/              # CSS (Tailwind Output)
 ```
@@ -37,6 +41,8 @@ static/              # CSS (Tailwind Output)
 - `/api/sd/folders` — Alle 99 Ordner mit Belegungsstatus (GET)
 - `/api/sd/{n}/clear` — Ordner-Inhalt löschen (POST)
 - `/sd` — SD-Ordner-Übersicht (01-99)
+- `/koppeln` — Kopplung mit der TonUINO-App (Authelia). Code nur einmal in der POST-Antwort, Hash in `DATA_DIR`
+- `/api/karten` — Liste für die App, nur mit `Authorization: Bearer <code>`; SWAG-Ausnahme mit fester Ziel-URI (siehe Spec in tonuino-sync-app)
 - `.github/workflows/docker-build.yml` — CI/CD Pipeline (Docker-Image Build + Push)
 
 ## Neue Funktionen
@@ -77,6 +83,8 @@ static/              # CSS (Tailwind Output)
 - **Volumes:**
   - `Hoerspiele:/source:ro` (NFS-Volume)
   - `./tonuino/sd-card-complete:/app/sd-card-complete`
+  - `./tonuino/data:/app/data` (Kopplungs-Hash; Verzeichnis vor dem Start als `stef` anlegen, sonst gehört es root)
+- **Env:** `PUBLIC_ORIGIN=https://<your-domain>` (exakte Origin für `/koppeln`-POSTs; ohne Wert 403), `DATA_DIR` (Standard `/app/data`)
 - **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) — Push auf `master` → Build + Push nach `ghcr.io/steff-sson/tonuino-importer` (Tags: `latest`, `sha-<commit>`, `master`)
 - **Registry:** `ghcr.io/steff-sson/tonuino-importer` (public, anonym pullbar)
 - **Server:** Media-Stack `docker-compose.yml` nutzt `image: ghcr.io/steff-sson/tonuino-importer:latest`

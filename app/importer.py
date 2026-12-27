@@ -140,12 +140,20 @@ async def run_split_import(
     if total == 0:
         raise ValueError("Keine MP3-Dateien im Quellverzeichnis")
 
-    # Check limit for each target folder (only when appending)
+    # Vorab für alle Chunks prüfen, bevor irgendetwas kopiert wird.
+    # Ohne Überschreiben würde ein belegter Ordner per Split-Import die Folgenliste ersetzen
+    # und bei Track 1 neu beginnen; deshalb wird so ein Import abgelehnt.
     if not overwrite:
         for chunk in chunks:
             dest = DEST_DIR / f"{chunk['folder_number']:02d}"
             chunk_total = chunk["track_count"]
             existing = len(list(dest.glob("*.mp3"))) if dest.exists() else 0
+            if existing > 0:
+                raise ValueError(
+                    f"Ordner {chunk['folder_number']:02d} enthält bereits {existing} Track(s). "
+                    f"Ohne Überschreiben würde die Folgenliste ersetzt und bei Track 1 neu begonnen. "
+                    f"Ordner leeren oder „Bestehende Ordner überschreiben“ aktivieren."
+                )
             if existing + chunk_total > MAX_TRACKS:
                 raise TrackLimitError(
                     f"Zielordner {chunk['folder_number']:02d} hat bereits {existing} Track(s). "

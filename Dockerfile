@@ -24,7 +24,7 @@ COPY . .
 COPY --from=build /build/templates/ ./templates/
 COPY --from=build /build/theme/ ./theme/
 RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir --upgrade pip && .venv/bin/pip install --no-cache-dir .
-RUN adduser -D -u 1000 appuser && mkdir -p /app/sd-card-complete && chown -R appuser:appuser /app
+RUN adduser -D -u 1000 appuser && mkdir -p /app/sd-card-complete /app/data && chown -R appuser:appuser /app
 USER appuser
 EXPOSE 8501
 CMD [".venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8501"]
