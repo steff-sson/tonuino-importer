@@ -12,9 +12,11 @@ Genutzt vom Bestandslauf (scripts/bestand_umbauen.py) und später vom Import.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import tempfile
 import threading
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from natsort import natsorted
 
+from .config import MAX_TRACKS
 from .scanner import build_dest_name
 
 MAX_SEKUNDEN = 300.0
@@ -400,20 +403,7 @@ def kodiere(quellen: list[Path], ziel: Path) -> Kodierung:
         if fehler:
             warnungen.append(f"Kodierung: {_kurz(fehler)}")
 
-        ziel_dauer, fehler = _dekodiere(ziel)
-        if fehler:
-            raise KodierFehler(f"Ergebnis nicht fehlerfrei dekodierbar: {fehler}")
-        a = analysiere(ziel)
-        if not a.cbr:
-            raise KodierFehler("Ergebnis ist nicht fest kodiert")
-        if abs(a.bitrate - ZIEL_BITRATE) > BITRATE_TOLERANZ:
-            raise KodierFehler(f"Ergebnis mit {a.bitrate / 1000:.1f} kbit/s statt 192")
-        if a.abtastrate != ZIEL_ABTASTRATE:
-            raise KodierFehler(f"Ergebnis mit {a.abtastrate} Hz statt 44100")
-        if abs(ziel_dauer - quell_dauer) > TOLERANZ_DAUER:
-            raise KodierFehler(
-                f"Dauer weicht ab: Ergebnis {ziel_dauer:.2f} s, Quellen {quell_dauer:.2f} s"
-            )
+        ziel_dauer = _pruefe_kodat(ziel, quell_dauer)
     except BaseException:
         ziel.unlink(missing_ok=True)
         raise
@@ -570,7 +560,6 @@ def umbau_ordner(
     punkt: Prüfhaken, wird mit dem Namen jedes Schritts aufgerufen (für Tests).
     """
     ordner = Path(ordner)
-    neu, alt = umbau_pfade(ordner)
     wiederherstellen(ordner)
     if not ordner.is_dir():
         raise ZusammenfassenFehler(f"{ordner.name}: Ordner fehlt")
@@ -581,12 +570,41 @@ def umbau_ordner(
     _pruefe_plan(stuecke, folgen, len(mp3s))
     alt_daten = lies_import_json(ordner)
 
+    return tausche_ordner(
+        ordner,
+        lambda neu: _baue(ordner, neu, mp3s, stuecke, folgen, alt_daten, zusatz, parallel),
+        stand=soll,
+        punkt=punkt,
+    )
+
+
+def tausche_ordner(
+    ordner: Path,
+    bauen: Callable[[Path], dict],
+    *,
+    stand: list[dict] | None = None,
+    punkt: Callable[[str], None] | None = None,
+) -> dict:
+    """Gemeinsamer Austausch für Umbau und Schnitt.
+
+    bauen(neu) schreibt den Neubau nach DEST/.umbau/NN und liefert ein Ergebnis-Dict.
+    Danach: Dateistand prüfen, NN → NN.alt, .umbau/NN → NN, NN.alt löschen.
+    Bei Fehler oder Abbruch wird zurückgerollt (wiederherstellen).
+    """
+    ordner = Path(ordner)
+    neu, alt = umbau_pfade(ordner)
+    wiederherstellen(ordner)
+    if not ordner.is_dir():
+        raise ZusammenfassenFehler(f"{ordner.name}: Ordner fehlt")
+    soll = stand if stand is not None else dateien_stand(ordner)
+    _pruefe_stand(ordner, soll)
+
     def haken(name: str) -> None:
         if punkt is not None:
             punkt(name)
 
     try:
-        ergebnis = _baue(ordner, neu, mp3s, stuecke, folgen, alt_daten, zusatz, parallel)
+        ergebnis = bauen(neu)
         _pruefe_stand(ordner, soll)
         os.sync()
         haken("gebaut")
@@ -633,23 +651,8 @@ def _baue(ordner, neu, mp3s, stuecke, folgen, alt_daten, zusatz, parallel) -> di
     finally:
         pool.shutdown(wait=True)
 
-    # Fremddateien (keine MP3, keine .import.json) bleiben als Hardlink erhalten
-    for p in ordner.iterdir():
-        if p.is_file() and p.suffix != ".mp3" and p.name != ".import.json":
-            os.link(p, neu / p.name)
-
-    daten = dict(alt_daten)
-    daten["episodes"] = [
-        {"title": f["title"], "track_start": f["track_start"], "track_end": f["track_end"]}
-        for f in folgen
-    ]
-    daten["total_tracks"] = len(stuecke)
-    if zusatz:
-        daten.update(zusatz)
-    ij = neu / ".import.json"
-    ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
-    shutil.copymode(ordner / ".import.json", ij)
-    _uebertrage_eigentuemer(ordner / ".import.json", ij)
+    _uebernimm_fremd(ordner, neu)
+    _schreibe_import(ordner, neu, alt_daten, folgen, len(stuecke), zusatz)
     os.sync()
 
     kodiert = sum(1 for st in stuecke if st.aktion == "kodieren")
@@ -693,3 +696,452 @@ def _pruefe_plan(stuecke: list[Stueck], folgen: list[dict], n: int) -> None:
     if [st.nummer for st in stuecke] != list(range(1, len(stuecke) + 1)):
         raise PlanFehler("Stücknummern nicht fortlaufend ab 1")
     _pruefe_abdeckung(folgen, len(stuecke))
+
+
+def _pruefe_kodat(ziel: Path, soll_sekunden: float) -> float:
+    """Prüft ein fertiges Stück: fehlerfrei dekodierbar, fest 192 kbit/s, 44,1 kHz, Dauer ±0,5 s."""
+    dauer, fehler = _dekodiere(ziel)
+    if fehler:
+        raise KodierFehler(f"Ergebnis nicht fehlerfrei dekodierbar: {fehler}")
+    a = analysiere(ziel)
+    if not a.cbr:
+        raise KodierFehler("Ergebnis ist nicht fest kodiert")
+    if abs(a.bitrate - ZIEL_BITRATE) > BITRATE_TOLERANZ:
+        raise KodierFehler(f"Ergebnis mit {a.bitrate / 1000:.1f} kbit/s statt 192")
+    if a.abtastrate != ZIEL_ABTASTRATE:
+        raise KodierFehler(f"Ergebnis mit {a.abtastrate} Hz statt 44100")
+    if abs(dauer - soll_sekunden) > TOLERANZ_DAUER:
+        raise KodierFehler(
+            f"Dauer weicht ab: Ergebnis {dauer:.2f} s, Soll {soll_sekunden:.2f} s"
+        )
+    return dauer
+
+
+def _schreibe_import(ordner: Path, neu: Path, alt_daten: dict, folgen: list[dict],
+                     anzahl: int, zusatz: dict | None) -> None:
+    """.import.json des Neubaus: alle Felder des Originals bleiben, Folgen und Anzahl werden neu gesetzt."""
+    daten = dict(alt_daten)
+    daten["episodes"] = [
+        {"title": f["title"], "track_start": f["track_start"], "track_end": f["track_end"]}
+        for f in folgen
+    ]
+    daten["total_tracks"] = anzahl
+    if zusatz:
+        daten.update(zusatz)
+    ij = neu / ".import.json"
+    ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
+    shutil.copymode(ordner / ".import.json", ij)
+    _uebertrage_eigentuemer(ordner / ".import.json", ij)
+
+
+def _uebernimm_fremd(ordner: Path, neu: Path) -> None:
+    """Fremddateien (keine MP3, keine .import.json) bleiben als Hardlink erhalten."""
+    for p in ordner.iterdir():
+        if p.is_file() and p.suffix != ".mp3" and p.name != ".import.json":
+            os.link(p, neu / p.name)
+
+
+# --- Schnitt an stillen Stellen (Folgen aus den Originalen) ----------------
+
+SCHNITT_FENSTER = 882  # 20 ms bei 44,1 kHz
+STILLE_SCHWELLE_DB = -45.0
+STILLE_MIN_FENSTER = 15  # 300 ms
+NAHT_ZONE = 4410  # ±100 ms um jede Originalnaht: weder Beleg für Stille noch leiseste Stelle
+SUCHE_VON_S = 180.0
+LEISE_VON_S = 180.0  # Notlösung: leiseste Stelle im Bereich 180–300 s
+ZEIT_MIN_ORIGINALE = 4
+ZEIT_ANTEIL = 0.8
+ZEIT_TOLERANZ_S = 1.0
+DB_BODEN = -120.0
+
+
+class SchnittFehler(ZusammenfassenFehler):
+    pass
+
+
+@dataclass(frozen=True)
+class Schnitt:
+    start: int  # Sample, inklusive
+    ende: int  # Sample, exklusiv
+    ohne_stille: bool  # gilt für den Schnitt am Ende dieses Stücks
+
+
+@dataclass(frozen=True)
+class FolgenPlan:
+    gesamt: int
+    grenzen: list[int]  # Ende jedes Originals in Samples, kumulativ
+    stuecke: list[Schnitt]
+    luecken_ms: list[int]  # Länge der Digitalstille um jede Naht, ms (nur Info)
+    warnungen: list[str] = field(default_factory=list)
+    abstand: dict | None = None  # Pegelabstand der Schnitte und Nähte, siehe schnitt_abstand
+
+
+def ist_zeitgeschnitten(laengen_s: list[float]) -> bool:
+    """Stur nach Zeit zerschnitten? Mind. ZEIT_MIN_ORIGINALE Originale und mind. ZEIT_ANTEIL
+    davon in einem Cluster gleicher Länge (±ZEIT_TOLERANZ_S, bestes Cluster)."""
+    n = len(laengen_s)
+    if n < ZEIT_MIN_ORIGINALE:
+        return False
+    bestes = max(sum(1 for y in laengen_s if abs(y - x) <= ZEIT_TOLERANZ_S) for x in laengen_s)
+    return bestes >= ZEIT_ANTEIL * n
+
+
+def _db_mittel(pegel_db: list[float], a: int, b: int) -> float:
+    """Pegel der mittleren Leistung über Fenster [a, b) in dB, nach unten begrenzt."""
+    werte = [10 ** (p / 10) for p in pegel_db[a:b]]
+    if not werte:
+        return DB_BODEN
+    mittel = sum(werte) / len(werte)
+    if mittel <= 0:
+        return DB_BODEN
+    return max(DB_BODEN, 10 * math.log10(mittel))
+
+
+def schnitt_abstand(pegel_db: list[float], schnitte: list[int], naehte: list[int], *,
+                    fenster: int = SCHNITT_FENSTER, rate: int = ZIEL_ABTASTRATE,
+                    zone: int = NAHT_ZONE) -> dict | None:
+    """Abstand in dB unter dem Median der Folge, je Schnitt und je Naht (300 ms davor).
+
+    schnitte: Sample-Positionen der Schnitte; naehte: Sample-Positionen der Originalnähte.
+    Positiv = leiser als der Median. Liefert die Rohwerte je Einzelstelle, damit der
+    Aufrufer über alle Folgen eines Ordners mitteln kann.
+    """
+    if not pegel_db:
+        return None
+    n = len(pegel_db)
+    median_folge = max(DB_BODEN, statistics.median(pegel_db))
+    fl = int(0.3 * rate) // fenster  # 300 ms in Fenstern
+    schnitt_werte = []
+    for c in schnitte:
+        k = c // fenster
+        a = max(0, k - fl // 2)
+        schnitt_werte.append(median_folge - _db_mittel(pegel_db, a, min(n, a + fl)))
+    naht_werte = []
+    for s in naehte:
+        ende = min(n, (s - zone) // fenster)
+        a = max(0, ende - fl)
+        if ende > a:
+            naht_werte.append(median_folge - _db_mittel(pegel_db, a, ende))
+    return {"schnitte": schnitt_werte, "naehte": naht_werte}
+
+
+def plane_schnitte(
+    pegel_db: list[float],
+    naehte: list[int],
+    gesamt: int,
+    *,
+    fenster: int = SCHNITT_FENSTER,
+    rate: int = ZIEL_ABTASTRATE,
+    max_s: float = MAX_SEKUNDEN,
+    schwelle_db: float = STILLE_SCHWELLE_DB,
+    zone: int = NAHT_ZONE,
+    min_fenster: int = STILLE_MIN_FENSTER,
+) -> list[Schnitt]:
+    """Teilt eine Folge in Stücke bis max_s. Reine Funktion.
+
+    pegel_db: RMS je Fenster (fenster Samples), -inf für Digitalstille.
+    naehte: Sample-Positionen der Originalnähte (Beginn jedes Originals außer dem ersten).
+    gesamt: Länge der Folge in Samples.
+
+    Vom Stückanfang aus: Rest <= max_s ist das letzte Stück. Sonst die letzte echte Stille
+    mit Mitte im Bereich 180–300 s, Schnitt in ihrer Mitte. Gibt es keine, die leiseste
+    300-ms-Stelle im Bereich 180–300 s, ohne Stille markiert.
+    """
+    if gesamt <= 0:
+        raise SchnittFehler("leere Folge")
+    n = len(pegel_db)
+    max_n = int(max_s * rate)
+    lo_off = int(SUCHE_VON_S * rate)
+    leise_off = int(LEISE_VON_S * rate)
+    pegel_ende = min(gesamt, n * fenster)
+
+    excl = _naehte_zonen(n, fenster, naehte, zone)
+    mitten = _stille_laeufe(pegel_db, excl, schwelle_db, min_fenster, fenster)
+    power = [10 ** (p / 10) for p in pegel_db]
+    prefix_p = [0.0]
+    for p in power:
+        prefix_p.append(prefix_p[-1] + p)
+    prefix_e = [0]
+    for e in excl:
+        prefix_e.append(prefix_e[-1] + (1 if e else 0))
+
+    schnitte: list[Schnitt] = []
+    start = 0
+    while gesamt - start > max_n:
+        hi = min(start + max_n, pegel_ende)
+        lo = start + lo_off
+        kandidaten = [m for m in mitten if lo <= m <= hi]
+        if kandidaten:
+            mitte, ohne = max(kandidaten), False
+        else:
+            mitte = _leisester_schnitt(prefix_p, prefix_e, fenster, start + leise_off, hi,
+                                       min_fenster)
+            ohne = True
+        if mitte <= start:
+            raise SchnittFehler("Schnittpunkt liegt nicht nach dem Stückanfang")
+        schnitte.append(Schnitt(start, mitte, ohne))
+        start = mitte
+    schnitte.append(Schnitt(start, gesamt, False))
+    return schnitte
+
+
+def _naehte_zonen(n: int, fenster: int, naehte: list[int], zone: int) -> list[bool]:
+    excl = [False] * n
+    for s in naehte:
+        lo = max(0, (s - zone) // fenster)
+        hi = min(n - 1, (s + zone - 1) // fenster)
+        for k in range(lo, hi + 1):
+            excl[k] = True
+    return excl
+
+
+def _stille_laeufe(pegel, excl, schwelle, minimum, fenster) -> list[int]:
+    """Mitten aller echten Stillen (mind. `minimum` ruhige Fenster außerhalb der Nahtzonen)."""
+    n = len(pegel)
+    ruhig = [pegel[k] < schwelle and not excl[k] for k in range(n)]
+    passiv = [ruhig[k] or excl[k] for k in range(n)]
+    mitten: list[int] = []
+    k = 0
+    while k < n:
+        if not passiv[k]:
+            k += 1
+            continue
+        j = k
+        while j < n and passiv[j]:
+            j += 1
+        a = k
+        while a < j and not ruhig[a]:
+            a += 1
+        b = j
+        while b > a and not ruhig[b - 1]:
+            b -= 1
+        if a < b and sum(ruhig[a:b]) >= minimum:
+            mitten.append((a + b) * fenster // 2)
+        k = j
+    return mitten
+
+
+def _leisester_schnitt(prefix_p, prefix_e, fenster, von, bis, minimum) -> int:
+    n = len(prefix_p) - 1
+    i_von = -(-von // fenster)
+    i_bis = min(bis // fenster - minimum, n - minimum)
+    bester = None
+    for i in range(i_von, i_bis + 1):
+        if prefix_e[i + minimum] - prefix_e[i] > 0:
+            continue  # Nahtzone: nicht als leiseste Stelle werten
+        mittel = (prefix_p[i + minimum] - prefix_p[i]) / minimum
+        if bester is None or mittel < bester[0]:
+            bester = (mittel, i)
+    if bester is None:
+        raise SchnittFehler("keine leise Stelle im Bereich 180–300 s")
+    i = bester[1]
+    return (i + (i + minimum)) * fenster // 2
+
+
+def naht_luecken(pegel, naehte: list[int], fenster: int = SCHNITT_FENSTER,
+                 rate: int = ZIEL_ABTASTRATE, schwelle_db: float = STILLE_SCHWELLE_DB) -> list[int]:
+    """Länge der ruhigen Stelle um jede Naht in ms (nur zur Information, mit 20-ms-Raster)."""
+    n = len(pegel)
+    ruhig = [p < schwelle_db for p in pegel]
+    luecken = []
+    for s in naehte:
+        k = s // fenster
+        if k >= n or not ruhig[k]:
+            luecken.append(0)
+            continue
+        links = k
+        while links - 1 >= 0 and ruhig[links - 1]:
+            links -= 1
+        rechts = k
+        while rechts + 1 < n and ruhig[rechts + 1]:
+            rechts += 1
+        luecken.append((rechts - links + 1) * fenster * 1000 // rate)
+    return luecken
+
+
+def pegel_aus_pcm(pcm: Path, arbeit: Path) -> list[float]:
+    """RMS je 20-ms-Fenster (Mono-Mischung) einer rohen s16le-Stereo-Datei, mit ffmpeg astats."""
+    pcm = Path(pcm)
+    meta = Path(arbeit) / f"{pcm.name}.pegel.txt"
+    meta.unlink(missing_ok=True)
+    filter_kette = (
+        "aformat=channel_layouts=mono,"
+        f"asetnsamples=n={SCHNITT_FENSTER}:p=0,"
+        "astats=metadata=1:reset=1,"
+        "ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:"
+        f"file={meta}"
+    )
+    args = NICE + [
+        "ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+        "-f", "s16le", "-ar", str(ZIEL_ABTASTRATE), "-ac", "2", "-i", str(pcm),
+        "-af", filter_kette, "-f", "null", "-",
+    ]
+    rc, fehler = _lauf(args)
+    if abbruch_angefordert():
+        raise AbbruchFehler("Abbruch während der Pegelmessung")
+    if rc != 0:
+        raise SchnittFehler(f"Pegelmessung rc={rc}: {_kurz(fehler)}")
+    pegel: list[float] = []
+    try:
+        for zeile in meta.read_text(encoding="utf-8").splitlines():
+            if zeile.startswith("lavfi.astats.Overall.RMS_level="):
+                wert = zeile.split("=", 1)[1].strip()
+                try:
+                    pegel.append(float(wert))
+                except ValueError:
+                    pegel.append(float("-inf"))
+    finally:
+        meta.unlink(missing_ok=True)
+    return pegel
+
+
+def decode_folge(originale: list[Path], pcm: Path) -> tuple[list[int], list[str]]:
+    """Dekodiert die Originale einer Folge hintereinander in eine rohe s16le-Stereo-Datei.
+
+    Liefert die kumulativen Grenzen (Ende je Original, in Samples) und Dekodierwarnungen.
+    Dekoder-Fehler der Quellen sind nur Warnung, ein Fehlstart (rc != 0) ist Fehler.
+    """
+    pcm = Path(pcm)
+    pcm.unlink(missing_ok=True)
+    pcm.touch()
+    grenzen: list[int] = []
+    warnungen: list[str] = []
+    for original in originale:
+        if abbruch_angefordert():
+            raise AbbruchFehler("Abbruch während des Dekodierens")
+        args = NICE + [
+            "ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", str(original),
+            "-map", "0:a:0", "-f", "s16le", "-ac", "2", "-ar", str(ZIEL_ABTASTRATE), "pipe:1",
+        ]
+        with open(pcm, "ab") as fh, tempfile.TemporaryFile() as err:
+            vorher = os.fstat(fh.fileno()).st_size
+            rc = _warte(_starte(args, stdout=fh, stderr=err))
+            fh.flush()
+            nachher = os.fstat(fh.fileno()).st_size
+            err.seek(0)
+            text = err.read().decode("utf-8", "replace").strip()
+        if rc != 0:
+            raise SchnittFehler(f"{original.name}: Dekodieren rc={rc}: {_kurz(text)}")
+        zuwachs = nachher - vorher
+        if zuwachs % 4:
+            raise SchnittFehler(f"{original.name}: Anzahl Bytes nicht durch 4 teilbar")
+        if text:
+            warnungen.append(f"{original.name}: {_kurz(text)}")
+        grenzen.append((grenzen[-1] if grenzen else 0) + zuwachs // 4)
+    return grenzen, warnungen
+
+
+def plane_folge(pcm: Path, grenzen: list[int], arbeit: Path) -> FolgenPlan:
+    gesamt = grenzen[-1]
+    pegel = pegel_aus_pcm(pcm, arbeit)
+    naehte = grenzen[:-1]
+    stuecke = plane_schnitte(pegel, naehte, gesamt)
+    luecken = naht_luecken(pegel, naehte)
+    abstand = schnitt_abstand(pegel, [s.ende for s in stuecke[:-1]], naehte)
+    return FolgenPlan(gesamt=gesamt, grenzen=list(grenzen), stuecke=stuecke, luecken_ms=luecken,
+                      abstand=abstand)
+
+
+def original_index(sample: int, grenzen: list[int]) -> int:
+    """Index des Originals, in dem das Sample liegt."""
+    lo, hi = 0, len(grenzen) - 1
+    while lo < hi:
+        mitte = (lo + hi) // 2
+        if sample < grenzen[mitte]:
+            hi = mitte
+        else:
+            lo = mitte + 1
+    return lo
+
+
+def kodiere_schnitt(pcm: Path, start: int, ende: int, ziel: Path) -> float:
+    """Kodiert die Samples [start, ende) einer rohen s16le-Stereo-Datei mit 192 kbit/s, samplegenau."""
+    pcm, ziel = Path(pcm), Path(ziel)
+    if ende <= start:
+        raise KodierFehler("leeres Stück")
+    if ziel.exists():
+        raise KodierFehler(f"{ziel.name} existiert bereits")
+    soll = (ende - start) / ZIEL_ABTASTRATE
+    args = NICE + [
+        "ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+        "-f", "s16le", "-ar", str(ZIEL_ABTASTRATE), "-ac", "2", "-i", str(pcm),
+        "-af", f"atrim=start_sample={start}:end_sample={ende},asetpts=N/SR/TB",
+        "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "192k",
+        "-id3v2_version", "0", "-write_xing", "0", str(ziel),
+    ]
+    try:
+        rc, fehler = _lauf(args)
+        if abbruch_angefordert():
+            raise AbbruchFehler("Abbruch während der Kodierung")
+        if rc != 0 or fehler:
+            raise KodierFehler(f"Schnitt {ziel.name}: rc={rc} {_kurz(fehler)}")
+        return _pruefe_kodat(ziel, soll)
+    except BaseException:
+        ziel.unlink(missing_ok=True)
+        raise
+
+
+def schneide_ordner(
+    ordner: Path,
+    quelle: Path,
+    folgen: list[dict],
+    *,
+    quell_stand: list[dict],
+    dest_stand: list[dict],
+    arbeit: Path,
+    zusatz: dict | None = None,
+    punkt: Callable[[str], None] | None = None,
+) -> dict:
+    """Baut DEST/NN aus den Originalen in QUELLE/NN neu und tauscht ihn aus.
+
+    folgen: [{"title", "alt": [a, b], "neu": [a, b], "originale": [Dateinamen], "grenzen",
+              "gesamt", "stuecke": [{"nummer", "start", "ende", "datei", "ohne_stille"}]}]
+    """
+    ordner, quelle, arbeit = Path(ordner), Path(quelle), Path(arbeit)
+    arbeit.mkdir(parents=True, exist_ok=True)
+    alt_daten = lies_import_json(ordner)
+    anzahl = sum(len(f["stuecke"]) for f in folgen)
+    if anzahl > MAX_TRACKS:
+        raise PlanFehler(f"{ordner.name}: {anzahl} Tracks, Limit {MAX_TRACKS}")
+    _pruefe_stand(quelle, quell_stand)
+
+    def bauen(neu: Path) -> dict:
+        neu.parent.mkdir(exist_ok=True)
+        neu.mkdir()
+        shutil.copymode(ordner, neu)
+        _uebertrage_eigentuemer(ordner, neu)
+        warnungen: list[str] = []
+        kodiert = 0
+        for f in folgen:
+            if f.get("behalten"):
+                for st in f["stuecke"]:
+                    os.link(ordner / st["quelle"], neu / st["datei"])
+                    if not os.path.samestat(os.stat(ordner / st["quelle"]), os.stat(neu / st["datei"])):
+                        raise ZusammenfassenFehler(f"Hardlink {st['datei']} zeigt nicht auf die Quelle")
+                continue
+            originale = [quelle / name for name in f["originale"]]
+            pcm = arbeit / f"{ordner.name}-{f['alt'][0]:03d}.pcm"
+            try:
+                grenzen, warn = decode_folge(originale, pcm)
+                if grenzen != f["grenzen"]:
+                    raise QuelleGeaendertFehler(
+                        f"{ordner.name}: Originale weichen von der Planung ab ({f['title']})"
+                    )
+                warnungen += warn
+                for st in f["stuecke"]:
+                    kodiere_schnitt(pcm, st["start"], st["ende"], neu / st["datei"])
+                    kodiert += 1
+            finally:
+                pcm.unlink(missing_ok=True)
+        _pruefe_stand(quelle, quell_stand)
+        neue_folgen = [
+            {"title": f["title"], "track_start": f["neu"][0], "track_end": f["neu"][1]}
+            for f in folgen
+        ]
+        _schreibe_import(ordner, neu, alt_daten, neue_folgen, anzahl, zusatz)
+        _uebernimm_fremd(ordner, neu)
+        os.sync()
+        return {"ordner": ordner.name, "tracks_nachher": anzahl, "kodiert": kodiert,
+                "warnungen": warnungen}
+
+    return tausche_ordner(ordner, bauen, stand=dest_stand, punkt=punkt)
