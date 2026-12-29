@@ -84,6 +84,7 @@ def kodiere_stueck(pcm: Path, start: int, ende: int, ziel: Path, stufen: int) ->
         filter_kette.append(f"volume={stufen * STUFE_DB:.4f}dB")
     if stufen > 0:
         filter_kette.append(f"alimiter=latency=1:limit={LIMITER_LIN:.6f}:attack=5:release=50:level=disabled")
+        filter_kette.append("asetpts=N/SR/TB")  # latency=1 schreibt am Ende falsche Zeitstempel
     soll = (ende - start) / RATE
     args = zf.NICE + [
         "ffmpeg", "-nostdin", "-v", "error", "-threads", "1",

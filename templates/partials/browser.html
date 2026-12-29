@@ -1,124 +1,64 @@
-{% from "weitzelnet/_components.html" import input, btn %}
+{# Eine Verzeichnisebene. Zeile öffnet, Häkchen markiert. Auswahl und Knopf liegen in import.html. #}
+<div id="browser-inhalt" data-pfad="{{ current_path }}" data-name="{{ current_name }}" data-waehlbar="{{ 'ja' if waehlbar else 'nein' }}">
 
-<!-- Breadcrumb -->
-<nav class="flex items-center gap-2 mb-3 flex-wrap" aria-label="Breadcrumb">
-  <a href="#" hx-get="/browse/"
-     hx-target="#file-browser" hx-swap="innerHTML"
-     class="inline-flex items-center justify-center min-w-11 min-h-11 text-orange" aria-label="Start" title="Start"><i data-lucide="house" class="wn-icon-sm"></i></a>
+<nav class="flex flex-wrap items-center gap-x-1 mb-2" aria-label="Pfad">
+  <button type="button" class="app-plain inline-flex items-center justify-center min-w-11 min-h-11 text-orange"
+          hx-get="/browse/" hx-target="#file-browser" hx-swap="innerHTML" aria-label="Oberste Ebene" title="Oberste Ebene"><i data-lucide="house" class="wn-icon-sm"></i></button>
   {% for crumb in crumbs %}
   {% if crumb.name %}
-  <span class="text-text-muted">/</span>
+  <span class="text-text-muted" aria-hidden="true">/</span>
   {% if loop.last %}
-  <span class="min-w-0 wrap-anywhere text-text font-medium">{{ crumb.name }}</span>
+  <span class="min-w-0 wrap-anywhere text-text font-bold" aria-current="location">{{ crumb.name }}</span>
   {% else %}
-  <a href="#" hx-get="/browse/{{ crumb.path|urlencode }}"
-     hx-target="#file-browser" hx-swap="innerHTML"
-     class="inline-flex items-center justify-center min-w-11 min-h-11 text-orange">{{ crumb.name }}</a>
+  <button type="button" class="app-plain inline-flex items-center justify-center min-w-11 min-h-11 px-1 text-orange"
+          hx-get="/browse/{{ crumb.path|urlencode }}" hx-target="#file-browser" hx-swap="innerHTML">{{ crumb.name }}</button>
   {% endif %}
   {% endif %}
   {% endfor %}
 </nav>
 
-<!-- Suchfeld -->
-{{ input("Suche", "q", type="search", placeholder="Filtern...", value=query, id="search-input", attrs={"oninput": "filterSearch(this.value)"}) }}
+<h3 id="browser-titel" class="sr-only" tabindex="-1">Ordner {{ current_name or 'oberste Ebene' }}</h3>
 
-<!-- Inhalt: Ordner + Dateien als List-View -->
-<div class="max-h-80 overflow-y-auto border border-border rounded-lg">
-  {% if not items %}
-    <div class="p-4 text-text-muted text-center">Keine Einträge</div>
-  {% endif %}
+{% if items|length > 8 %}
+<input type="search" id="search-input" class="wn-input mb-2" placeholder="Filtern …" aria-label="Ordner in dieser Ebene filtern">
+{% endif %}
+
+<ul class="app-liste">
   {% if parent_path is not none %}
-  <button type="button" class="app-plain flex w-full items-center gap-2 min-h-11 px-3 py-2 border-b border-solid border-border hover:bg-surface-light"
-       hx-get="/browse/{{ parent_path|urlencode }}"
-       hx-target="#file-browser"
-       hx-swap="innerHTML">
-    <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
-    </svg>
-    <span class="text-text-muted font-medium">.. (eine Ebene höher)</span>
-  </button>
+  <li class="app-zeile">
+    <button type="button" class="app-plain flex flex-1 items-center gap-2 min-h-11 px-2 text-text-muted"
+            hx-get="/browse/{{ parent_path|urlencode }}" hx-target="#file-browser" hx-swap="innerHTML">
+      <i data-lucide="corner-left-up" class="wn-icon-sm"></i> Eine Ebene höher
+    </button>
+  </li>
   {% endif %}
   {% for item in items %}
-  <div class="flex items-center gap-2 px-3 py-3 border-b border-border last:border-b-0
-              hover:bg-surface-light transition-colors
-              {% if item.type == 'folder' %}
-              cursor-pointer
-              {% else %}
-              cursor-default
-              {% endif %}"
-       {% if item.type == 'folder' %}
-       onclick='selectFolder({{ item.rel_path|tojson }})'
-       {% endif %}">
+  <li class="app-zeile" data-name="{{ item.name|lower }}">
     {% if item.type == 'folder' and item.has_mp3 %}
-    <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer"
-           onclick="event.stopPropagation()">
-      <input type="checkbox"
-             class="multi-select-checkbox app-check" aria-label="{{ item.name }} markieren"
-             value="{{ item.rel_path }}"
-             onchange="toggleMultiSelect(this)">
+    <label class="flex items-center justify-center w-11 min-h-11 shrink-0 cursor-pointer">
+      <input type="checkbox" class="app-check ordner-marke" aria-label="{{ item.name }} markieren"
+             value="{{ item.rel_path }}" data-name="{{ item.name }}">
     </label>
-    {% endif %}
-    <!-- Icon -->
-    {% if item.type == "folder" %}
-    <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
-    </svg>
     {% else %}
-    <svg class="w-4 h-4 text-text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.5 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7.5L14.5 2z"/>
-    </svg>
+    <span class="w-11 shrink-0" aria-hidden="true"></span>
     {% endif %}
 
-    <!-- Name + Navigation -->
     {% if item.type == 'folder' %}
-    <button type="button" class="app-plain flex-1 min-w-0 min-h-11 line-clamp-2 break-words hover:text-orange"
-          hx-get="/browse/{{ item.rel_path|urlencode }}"
-          hx-target="#file-browser"
-          hx-swap="innerHTML"
-          hx-push-url="false"
-          onclick='selectFolder({{ item.rel_path|tojson }})'>
-      {{ item.name }}
+    <button type="button" class="app-plain flex flex-1 min-w-0 items-center gap-2 min-h-13 py-2 pr-2"
+            hx-get="/browse/{{ item.rel_path|urlencode }}" hx-target="#file-browser" hx-swap="innerHTML">
+      <i data-lucide="folder" class="wn-icon-sm text-text-muted"></i>
+      <span class="flex-1 min-w-0 wrap-anywhere line-clamp-3">{{ item.name }}</span>
+      <i data-lucide="chevron-right" class="wn-icon-sm text-text-muted"></i>
     </button>
     {% else %}
-    <span class="flex-1 min-w-0 line-clamp-2 break-words">{{ item.name }}</span>
-    {% endif %}
-
-    <!-- MP3-Badge -->
-    {% if item.has_mp3 %}
-    <span class="wn-tag shrink-0">MP3</span>
-    {% endif %}
-  </div>
-  {% endfor %}
-</div>
-
-<!-- Aktionen -->
-<div class="flex gap-2 mt-4 items-center">
-  <div id="multi-select-bar" class="wn-hidden flex items-center gap-3 flex-1">
-    <span class="shrink-0 whitespace-nowrap text-text-muted">
-      <span id="multi-count">0</span> ausgewählt
+    <span class="flex flex-1 min-w-0 items-center gap-2 min-h-11 py-1 pr-2 text-text-muted">
+      <i data-lucide="file-audio" class="wn-icon-sm"></i>
+      <span class="min-w-0 wrap-anywhere">{{ item.name }}</span>
     </span>
-    {{ btn("Ausgewählte scannen", type="button", id="scan-selected-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"onclick": "scanSelectedFolders()"}) }}
-  </div>
-  {{ btn("Diesen Ordner auswählen", type="button", id="single-select-btn", class="w-full sm:w-auto sm:ml-auto", attrs={"data-path": current_path, "onclick": "selectFolder(this.dataset.path); confirmSelection();"}) }}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+
+<p id="browser-leer" class="wn-card-text py-3{% if items %} wn-hidden{% endif %}" role="status">Keine Einträge.</p>
 </div>
-
-<script>
-function filterSearch(query) {
-  const currentPath = {{ (crumbs[-1].path if crumbs else '')|tojson }};
-  const url = `/browse/${currentPath}?q=${encodeURIComponent(query)}`;
-  htmx.ajax('GET', url, {target: '#file-browser', swap: 'innerHTML'});
-}
-
-// Sync checkboxes with global multi-select state after HTMX swap
-(function() {
-  var cbs = document.querySelectorAll('.multi-select-checkbox');
-  if (window._multiSelectedPaths) {
-    cbs.forEach(function(cb) {
-      cb.checked = window._multiSelectedPaths.has(cb.value);
-    });
-  }
-  if (typeof updateMultiSelectUI === 'function') {
-    updateMultiSelectUI();
-  }
-})();
-</script>

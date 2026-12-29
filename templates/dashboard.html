@@ -25,24 +25,45 @@
 <table class="wn-table">
   <thead>
     <tr>
-      <th class="w-14">Nr.</th>
+      <th class="w-20">Nr.</th>
       <th>Hörspiel</th>
       <th class="w-20">Tracks</th>
     </tr>
   </thead>
   <tbody>
-    {% for folder in folders %}
+    {% for zeile in zeilen %}
+    {% if zeile.ordner|length == 1 %}
+    {% set folder = zeile.ordner[0] %}
     <tr class="hover:bg-surface-light cursor-pointer"
         onclick="location.href='/sd/{{ folder.number }}'">
       <td class="font-bold">{{ '%02d' % folder.number }}</td>
       <td><a href="/sd/{{ folder.number }}" class="app-table-link"><span class="line-clamp-3 wrap-anywhere">{{ folder.display_title or 'Ohne Titel' }}</span></a></td>
       <td>{{ folder.track_count }}</td>
     </tr>
+    {% else %}
+    <tr>
+      <td class="font-bold whitespace-nowrap align-top!"><span class="app-reihe-nr">{{ '%02d' % zeile.von }}–{{ '%02d' % zeile.bis }}</span></td>
+      <td>
+        <details>
+          <summary class="app-summary wrap-anywhere">{{ zeile.series }} <span class="text-text-muted">· {{ zeile.ordner|length }} Ordner</span></summary>
+          <ul class="app-reihe-liste">
+            {% for folder in zeile.ordner %}
+            <li>
+              <a href="/sd/{{ folder.number }}" class="app-table-link gap-2"><span class="font-bold">{{ '%02d' % folder.number }}</span>
+                <span class="wrap-anywhere">{% if folder.folgen %}{{ folder.folgen[0].titel }}{% if folder.folgen|length > 1 %} bis {{ folder.folgen[-1].titel }}{% endif %}{% else %}{{ folder.track_count }} Tracks{% endif %}</span></a>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+      </td>
+      <td class="align-top!"><span class="app-reihe-nr">{{ zeile.track_count }}</span></td>
+    </tr>
+    {% endif %}
     {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="wn-card-text mt-3">Klick auf eine Zeile für Details.</p>
+<p class="wn-card-text mt-3">Zeile antippen für Details. Reihen lassen sich aufklappen.</p>
 {% else %}
 <p class="wn-card-text">Keine SD-Ordner belegt.</p>
 {% endif %}

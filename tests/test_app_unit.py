@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.routers.import_ as import_router
+from app import config
 from app.main import app
 
 
@@ -91,15 +92,29 @@ def test_browser_escapes_folder_name_with_html(client, root):
     assert "&lt;img src=x onerror=alert(1)&gt;" in resp.text
 
 
-def test_browser_onclick_is_js_safe_for_quotes(client, root):
-    name = "a'b);alert(1);('"
+def test_browser_pfade_stehen_nur_in_attributen(client, root):
+    name = "a'b);alert(1);('\""
     (root / name).mkdir()
+    (root / name / "x.mp3").write_bytes(b"x")
     resp = client.get("/browse/")
     assert resp.status_code == 200
-    # Pfad landet als JSON-String mit ' im Attribut, kein rohes ' das die JS-Zeichenkette beendet
-    assert "onclick='selectFolder(" in resp.text
-    assert "\\u0027" in resp.text
-    assert "selectFolder('a'b" not in resp.text
+    # Kein Inline-JavaScript mit Dateinamen; Pfad und Name nur escaped in Attributen
+    assert "onclick" not in resp.text
+    assert name not in resp.text
+    assert 'value="a&#39;b);alert(1);(&#39;&#34;"' in resp.text
+
+
+def test_browser_startordner_folgt_source_dir(client, root, monkeypatch):
+    monkeypatch.setattr(config, "SOURCE_DIR", root / "Quelle")
+    assert 'hx-get="/browse/Quelle"' in client.get("/import").text
+    # Der Startordner selbst wird nicht als Ganzes zur Vorschau angeboten, darunter schon
+    assert 'data-waehlbar="nein"' in client.get("/browse/Quelle").text
+    assert 'data-waehlbar="ja"' in client.get("/browse/Quelle/Hoerspiel").text
+
+
+def test_browser_startordner_ohne_source_dir_ist_source(client, root, monkeypatch):
+    monkeypatch.setattr(config, "SOURCE_DIR", Path("/gibt/es/nicht"))
+    assert 'hx-get="/browse/source"' in client.get("/import").text
 
 
 def test_browser_missing_source_shows_hint_not_404(client, root):

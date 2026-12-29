@@ -7,6 +7,10 @@
 <a href="/#sd" class="wn-link mb-2">← Zurück</a>
 <h1 class="wn-page-title">SD-Ordner {{ '%02d' % detail.number }}</h1>
 
+{% if reihe %}
+<p class="app-warnung mb-6!">Ordner {{ '%02d' % detail.number }} ist Teil {{ detail.number - reihe.von + 1 }} von {{ reihe.bis - reihe.von + 1 }} der Reihe „{{ reihe.serie }}“ ({{ '%02d' % reihe.von }}–{{ '%02d' % reihe.bis }}).</p>
+{% endif %}
+
 {% if detail.import_data %}
 <div class="wn-card">
 <h2 class="wn-card-title">Import-Info</h2>
@@ -47,17 +51,28 @@
 <div class="wn-card">
 <h2 class="wn-card-title">Tracks ({{ detail.tracks|length }})</h2>
 {% if detail.tracks %}
-{{ btn("Ordner leeren", type="button", variant="danger", class="mb-4", attrs={"onclick": "clearFolder(" ~ detail.number ~ ")"}) }}
+{% set frage = "Ordner %02d wirklich leeren?\nAlle Tracks werden gelöscht."|format(detail.number) %}
+{% if reihe %}{% set frage = frage ~ "\n\nAchtung: Der Ordner gehört zur Reihe „" ~ reihe.serie ~ "“ (%02d–%02d). Die übrigen Ordner bleiben, die Reihe ist dann unvollständig."|format(reihe.von, reihe.bis) %}{% endif %}
+{{ btn("Ordner leeren", type="button", variant="danger", class="mb-4", id="leeren-btn", attrs={"data-nummer": detail.number, "data-frage": frage}) }}
+<p id="leeren-fehler" class="wn-alert wn-alert-error wn-hidden" role="alert"></p>
 
 <script>
-function clearFolder(num) {
-  if (!confirm("Ordner " + String(num).padStart(2,'0') + " wirklich leeren?\nAlle Tracks werden gelöscht.")) return;
-  fetch('/api/sd/' + num + '/clear', {method: 'POST'})
-  .then(r => r.json())
-  .then(data => {
-    if (data.status === 'ok') window.location.href = '/';
-  });
-}
+document.getElementById('leeren-btn').addEventListener('click', async e => {
+  const knopf = e.currentTarget;
+  if (!confirm(knopf.dataset.frage)) return;
+  const fehler = document.getElementById('leeren-fehler');
+  fehler.classList.add('wn-hidden');
+  knopf.disabled = true;
+  try {
+    const r = await fetch('/api/sd/' + knopf.dataset.nummer + '/clear', {method: 'POST'});
+    if (!r.ok) throw new Error('Fehler ' + r.status + ' vom Server.');
+    window.location.href = '/';
+  } catch (err) {
+    fehler.textContent = 'Der Ordner wurde nicht vollständig geleert. ' + err.message;
+    fehler.classList.remove('wn-hidden');
+    knopf.disabled = false;
+  }
+});
 </script>
 
 <div class="overflow-x-auto">

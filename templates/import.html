@@ -3,363 +3,656 @@
 {% block title %}Import - TonUINO Importer{% endblock %}
 
 {% block content %}
-{% from "weitzelnet/_components.html" import btn, select, alert %}
+{% from "weitzelnet/_components.html" import btn %}
 <h1 class="wn-page-title">Hörspiel importieren</h1>
 
-<!-- Step-Indicator -->
-<div class="flex flex-wrap items-center gap-3 mb-8" id="step-indicator">
-  <span class="app-step" data-state="current" id="step-1">
-    <span class="app-step-circle">1</span>
-    Quelle wählen
-  </span>
-  <span class="w-4 h-px bg-border"></span>
-  <span class="app-step" data-state="next" id="step-2">
-    <span class="app-step-circle">2</span>
-    Import vorbereiten
-  </span>
-</div>
+<ol class="flex flex-wrap items-center gap-x-5 list-none m-0 mb-4 p-0" aria-label="Schritte">
+  <li class="app-step" data-schritt="1" data-state="current" aria-current="step"><span class="app-step-circle" aria-hidden="true">1</span> Quelle</li>
+  <li class="app-step" data-schritt="2" data-state="next"><span class="app-step-circle" aria-hidden="true">2</span> Vorschau</li>
+  <li class="app-step" data-schritt="3" data-state="next"><span class="app-step-circle" aria-hidden="true">3</span> Import</li>
+</ol>
 
-<div id="import-flow" data-step="1">
+<!-- 1: Quelle wählen -->
+<section id="ansicht-quelle" aria-labelledby="quelle-titel">
+  <h2 id="quelle-titel" class="wn-card-title" tabindex="-1">Quelle wählen</h2>
+  <p class="wn-card-text mb-2">Ordner antippen zum Öffnen, Häkchen setzen zum Markieren.</p>
 
-<!-- Phase 1: Quelle wählen -->
-<div id="phase-1" class="wn-card">
-  <h2 class="wn-card-title mb-3">Quelle wählen</h2>
-  <p class="wn-card-text mb-4">
-    <span class="hidden sm:inline">Navigiere zum Ordner mit den MP3-Dateien und klicke auf "Vorschau laden →".</span>
-    <span class="sm:hidden">Ordner auswählen oder mehrere mit ☑ markieren.</span>
-  </p>
-
-  <!-- File-Browser -->
-  <div id="file-browser"
-       hx-get="/browse/source"
-       hx-trigger="load"
-       hx-swap="innerHTML">
-    <div class="flex items-center justify-center gap-2 text-text-muted text-sm py-4">
-      <span class="wn-spinner wn-spinner-sm"></span>Lade...
-    </div>
+  <div id="file-browser" hx-get="/browse/{{ start|urlencode }}" hx-trigger="load" hx-swap="innerHTML">
+    <p class="flex items-center gap-2 wn-card-text py-4" role="status"><span class="wn-spinner wn-spinner-sm"></span>Lade Ordner …</p>
   </div>
 
-  <!-- Auswahl-Anzeige -->
-  <div id="selection-display" class="wn-hidden mt-4">
-    {% call alert(variant="success") %}
-    <div class="flex items-center gap-2">
-      <span class="flex-1 break-all" id="selected-path-text"></span>
-      {{ btn("Zurücksetzen", type="button", variant="secondary", attrs={"onclick": "clearSelection()"}) }}
-    </div>
-    {% endcall %}
+  <div class="app-leiste">
+    <div id="quelle-meldung"></div>
+    <ul id="marken" class="app-marken wn-hidden" aria-label="Markierte Ordner"></ul>
+    <p id="leiste-hinweis" class="wn-card-text wn-hidden">Ordner öffnen oder Häkchen setzen.</p>
+    {{ btn("Vorschau", type="button", id="pruefen-btn", class="w-full wrap-anywhere wn-hidden") }}
   </div>
+</section>
 
-  <!-- Action-Button -->
-  {{ btn("Vorschau laden →", type="button", id="select-folder-btn", class="w-full mt-4", spinner="btn-spinner", label_id="btn-text",
-         attrs={"onclick": "confirmSelection()", "disabled": true}) }}
-  <p id="scan-status" class="wn-card-text mt-2 wn-hidden"></p>
-</div>
+<!-- Prüfen und Import: Fortschritt -->
+<section id="ansicht-arbeit" class="wn-hidden" aria-labelledby="arbeit-titel">
+  <h2 id="arbeit-titel" class="wn-card-title" tabindex="-1">Import läuft</h2>
+  <p class="flex items-center gap-2 font-bold m-0"><span class="wn-spinner wn-spinner-sm" aria-hidden="true"></span><span id="arbeit-phase"></span></p>
+  <p id="arbeit-stand" class="wn-card-text wrap-anywhere mb-2 min-h-13"></p>
+  <progress id="arbeit-balken" class="app-balken" max="100" aria-labelledby="arbeit-titel"></progress>
+  <p id="arbeit-verbindung" class="wn-card-text" role="status"></p>
+  <p id="arbeit-hinweis" class="wn-card-text mb-3">Der Import läuft auf dem Server weiter, auch wenn du die Seite schließt.</p>
+  <p id="arbeit-ansage" class="sr-only" aria-live="polite"></p>
+  <div id="arbeit-meldung"></div>
+  {{ btn("Abbrechen", type="button", variant="secondary", id="abbrechen-btn", class="w-full sm:w-auto") }}
+</section>
 
-<!-- Phase 2: Vorschau, Zielordner, Start -->
-<div id="phase-2" class="wn-hidden">
-  {{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-6", attrs={"onclick": "goToPhase1()"}) }}
-
+<!-- 2: Vorschau und Zielordner -->
+<section id="ansicht-vorschau" class="wn-hidden" aria-label="Vorschau">
+  {{ btn("← Andere Quelle", type="button", variant="secondary", id="zurueck-btn", class="mb-4") }}
   <div id="preview"></div>
-
-  <div id="progress-container" class="wn-hidden mt-4">
-    <div class="bg-surface-light rounded-full h-4 overflow-hidden">
-      <div id="progress-bar" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
-    </div>
-    <p id="progress-text" class="wn-card-text mt-1 break-words"></p>
-    {{ btn("Abbrechen", type="button", variant="secondary", id="abbrechen-btn", class="mt-3", attrs={"onclick": "importAbbrechen()"}) }}
+  <p id="vorschau-ansage" class="sr-only" aria-live="polite"></p>
+  <div id="start-leiste" class="app-leiste">
+    <div id="start-meldung"></div>
+    {{ btn("Import starten", type="button", id="import-start-btn", class="w-full") }}
   </div>
-</div>
+</section>
 
-<div id="result"></div>
-
-</div>
-
+<!-- 3: Ergebnis -->
+<section id="ansicht-ergebnis" class="wn-hidden" aria-labelledby="ergebnis-titel">
+  <h2 id="ergebnis-titel" class="wn-card-title" tabindex="-1">Import fertig</h2>
+  <div id="result"></div>
+  <div class="flex flex-col sm:flex-row gap-2 mt-4">
+    {{ btn("Weiteres Hörspiel importieren", type="button", id="neu-btn") }}
+    {{ btn("Zur Übersicht", href="/", variant="secondary") }}
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}
 {{ super() }}
 <script>
-// HTML-Escaping für Werte, die aus Dateinamen/Serverdaten in innerHTML landen
-function esc(v) {
-  return String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-}
+(function () {
+'use strict';
 
-// Icons in htmx-nachgeladenen Fragmenten (Browser, Vorschau) rendern
-document.body.addEventListener('htmx:afterSwap', function() {
-  if (window.lucide) lucide.createIcons();
-});
+const $ = id => document.getElementById(id);
+const SPEICHER = 'tonuino-lauf';   // laufender Import, damit Neuladen den Stand wiederfindet
+const MAX_TRACKS = 255;
 
-let state = {
-  selectedPath: null,
+const state = {
+  marken: new Map(),   // Pfad → Name. Zusammen mit `ordner` die einzige Quelle der Auswahl.
+  ordner: {pfad: '', name: '', waehlbar: false},
+  quelle: [],          // [[Pfad, Name]] der angezeigten Vorschau
   planId: null,
-  taskSource: null,
+  wahl: {},            // Teil → {ordner, modus}
+  teileZahl: 0,
+  ordnerDaten: {},
+  es: null,
+  nr: 0,               // späte Antworten nach „Zurück“ verwerfen
+  abbruch: false,
+  arbeit: null,        // 'pruefen' | 'import'
 };
 
-// Mehrfachauswahl im Browser
-window._multiSelectedPaths = new Set();
+// --- Helfer ---------------------------------------------------------------
 
-function setStep(step) {
-  document.getElementById('import-flow').dataset.step = step;
-  document.querySelectorAll('.app-step').forEach((el, i) => {
-    const num = i + 1;
-    el.dataset.state = num < step ? 'done' : num === step ? 'current' : 'next';
-    el.querySelector('.app-step-circle').textContent = num < step ? '✓' : num;
+function el(tag, attrs, ...kinder) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k === 'class') e.className = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kinder.filter(k => k !== null && k !== undefined && k !== false));
+  return e;
+}
+const zwei = n => String(n).padStart(2, '0');
+const drei = n => String(n).padStart(3, '0');
+const zeigen = (element, an) => element.classList.toggle('wn-hidden', !an);
+const speicher = {
+  lesen() { try { return JSON.parse(localStorage.getItem(SPEICHER)); } catch (_) { return null; } },
+  schreiben(v) { try { localStorage.setItem(SPEICHER, JSON.stringify(v)); } catch (_) {} },
+  loeschen() { try { localStorage.removeItem(SPEICHER); } catch (_) {} },
+};
+
+async function anfrage(url, optionen) {
+  let r;
+  try { r = await fetch(url, optionen); }
+  catch (_) { throw new Error('Server nicht erreichbar.'); }
+  if (!r.ok) {
+    const daten = await r.json().catch(() => ({}));
+    const fehler = new Error(daten.error || ('Fehler ' + r.status + ' vom Server.'));
+    fehler.status = r.status;
+    throw fehler;
+  }
+  return r;
+}
+const post = (url, daten) => anfrage(url, {
+  method: 'POST', headers: {'Content-Type': 'application/json'},
+  body: daten ? JSON.stringify(daten) : undefined,
+});
+
+// Sichtbare Meldung an der Stelle, an der gehandelt wurde. Ohne Text: leeren.
+function meldung(ziel, text, art, aktion) {
+  const box = $(ziel);
+  box.replaceChildren();
+  if (!text) return;
+  const inhalt = el('div', {class: 'wn-alert-body'}, el('p', {class: 'wn-alert-text'}, text));
+  if (aktion) {
+    const b = el('button', {type: 'button', class: 'wn-btn wn-btn-secondary mt-2'}, aktion.text);
+    b.addEventListener('click', aktion.tun);
+    inhalt.append(b);
+  }
+  box.append(el('div', {class: 'wn-alert wn-alert-' + (art || 'error') + ' mb-2!', role: 'alert'}, inhalt));
+}
+
+function ansicht(name, schritt) {
+  for (const a of ['quelle', 'arbeit', 'vorschau', 'ergebnis']) zeigen($('ansicht-' + a), a === name);
+  document.querySelectorAll('[data-schritt]').forEach(li => {
+    const n = Number(li.dataset.schritt);
+    li.dataset.state = n < schritt ? 'done' : n === schritt ? 'current' : 'next';
+    li.querySelector('.app-step-circle').textContent = n < schritt ? '✓' : n;
+    if (n === schritt) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
 }
+function fokus(id) {
+  window.scrollTo(0, 0);
+  $(id)?.focus({preventScroll: true});
+}
 
-function goToPhase1() {
-  setStep(1);
-  document.getElementById('phase-1').classList.remove('wn-hidden');
-  document.getElementById('phase-2').classList.add('wn-hidden');
-  document.getElementById('result').innerHTML = '';
-  document.getElementById('file-browser').classList.remove('wn-hidden');
-  if (state.selectedPath) {
-    document.getElementById('selection-display').classList.remove('wn-hidden');
-    document.getElementById('select-folder-btn').disabled = false;
+// --- Quelle wählen --------------------------------------------------------
+
+function auswahl() {
+  if (state.marken.size) return [...state.marken];
+  return state.ordner.waehlbar ? [[state.ordner.pfad, state.ordner.name]] : [];
+}
+
+function leisteZeichnen() {
+  const liste = $('marken');
+  liste.replaceChildren(...[...state.marken].map(([pfad, name]) => {
+    const b = el('button', {type: 'button', class: 'app-marke', 'aria-label': name + ' entfernen', 'data-pfad': pfad},
+                 el('span', {class: 'wrap-anywhere'}, name), el('span', {'aria-hidden': 'true'}, '×'));
+    return el('li', {}, b);
+  }));
+  zeigen(liste, state.marken.size > 0);
+  const gewaehlt = auswahl();
+  const knopf = $('pruefen-btn');
+  knopf.textContent = gewaehlt.length > 1 ? 'Vorschau für ' + gewaehlt.length + ' Ordner'
+    : gewaehlt.length === 1 ? 'Vorschau: ' + gewaehlt[0][1] : 'Vorschau';
+  zeigen(knopf, gewaehlt.length > 0);
+  zeigen($('leiste-hinweis'), gewaehlt.length === 0);
+}
+
+function haekchenAngleichen() {
+  document.querySelectorAll('.ordner-marke').forEach(cb => { cb.checked = state.marken.has(cb.value); });
+}
+
+let ersterAufruf = true;
+document.body.addEventListener('htmx:afterSwap', e => {
+  if (e.detail.target.id !== 'file-browser') return;
+  if (window.lucide) lucide.createIcons();
+  meldung('quelle-meldung');
+  const b = $('browser-inhalt');
+  state.ordner = b
+    ? {pfad: b.dataset.pfad, name: b.dataset.name, waehlbar: b.dataset.waehlbar === 'ja'}
+    : {pfad: '', name: '', waehlbar: false};
+  haekchenAngleichen();
+  leisteZeichnen();
+  if (!ersterAufruf && b) {
+    $('browser-titel').focus({preventScroll: true});
+    if ($('file-browser').getBoundingClientRect().top < 0) $('file-browser').scrollIntoView();
   }
+  ersterAufruf = false;
+});
+for (const art of ['htmx:responseError', 'htmx:sendError']) {
+  document.body.addEventListener(art, () => meldung('quelle-meldung', 'Der Ordner ließ sich nicht laden.'));
 }
 
-function goToPhase2() {
-  setStep(2);
-  document.getElementById('phase-1').classList.add('wn-hidden');
-  document.getElementById('phase-2').classList.remove('wn-hidden');
+$('file-browser').addEventListener('change', e => {
+  const cb = e.target.closest('.ordner-marke');
+  if (!cb) return;
+  if (cb.checked) state.marken.set(cb.value, cb.dataset.name);
+  else state.marken.delete(cb.value);
+  meldung('quelle-meldung');
+  leisteZeichnen();
+});
+$('file-browser').addEventListener('input', e => {
+  if (e.target.id !== 'search-input') return;
+  const q = e.target.value.trim().toLowerCase();
+  let treffer = 0;
+  document.querySelectorAll('.app-zeile[data-name]').forEach(z => {
+    const passt = z.dataset.name.includes(q);
+    zeigen(z, passt);
+    if (passt) treffer++;
+  });
+  zeigen($('browser-leer'), treffer === 0);
+});
+$('marken').addEventListener('click', e => {
+  const b = e.target.closest('.app-marke');
+  if (!b) return;
+  state.marken.delete(b.dataset.pfad);
+  haekchenAngleichen();
+  leisteZeichnen();
+  ($('marken').querySelector('button') || $('quelle-titel')).focus();
+});
+
+// --- Fortschritt ----------------------------------------------------------
+
+function arbeitZeigen(art) {
+  const pruefung = art === 'pruefen';
+  const titel = pruefung ? 'Quelle wird geprüft' : 'Import läuft';
+  const schritt = pruefung ? 2 : 3;
+  state.arbeit = art;
+  state.abbruch = false;
+  $('arbeit-titel').textContent = titel;
+  $('arbeit-phase').textContent = 'Wird gestartet …';
+  $('arbeit-stand').textContent = '';
+  $('arbeit-verbindung').textContent = '';
+  $('arbeit-ansage').textContent = '';
+  $('arbeit-balken').removeAttribute('value');
+  $('abbrechen-btn').disabled = false;
+  $('abbrechen-btn').textContent = 'Abbrechen';
+  zeigen($('abbrechen-btn'), true);
+  zeigen($('arbeit-hinweis'), !pruefung);
+  meldung('arbeit-meldung');
+  ansicht('arbeit', schritt);
+  fokus('arbeit-titel');
 }
 
-function fehlerZeigen(text) {
-  document.getElementById('result').innerHTML =
-    '<div class="wn-alert wn-alert-error" role="alert"><div class="wn-alert-body"><p class="wn-alert-text">' +
-    esc(text) + '</p></div></div>';
-}
-
-function selectFolder(path) {
-  state.selectedPath = path;
-  document.getElementById('selected-path-text').textContent = path;
-  document.getElementById('selection-display').classList.remove('wn-hidden');
-  document.getElementById('select-folder-btn').disabled = false;
-}
-
-function clearSelection() {
-  state.selectedPath = null;
-  window._multiSelectedPaths = new Set();
-  updateMultiSelectUI();
-  document.getElementById('selection-display').classList.add('wn-hidden');
-  document.getElementById('file-browser').classList.remove('wn-hidden');
-  document.getElementById('select-folder-btn').disabled = true;
-}
-
-function toggleMultiSelect(cb) {
-  if (cb.checked) window._multiSelectedPaths.add(cb.value);
-  else window._multiSelectedPaths.delete(cb.value);
-  updateMultiSelectUI();
-}
-
-function updateMultiSelectUI() {
-  const count = window._multiSelectedPaths.size;
-  const bar = document.getElementById('multi-select-bar');
-  const singleBtn = document.getElementById('single-select-btn');
-  const countEl = document.getElementById('multi-count');
-  const scanBtn = document.getElementById('scan-selected-btn');
-  if (count > 0) {
-    if (bar) bar.classList.remove('wn-hidden');
-    if (singleBtn) singleBtn.classList.add('wn-hidden');
-    if (countEl) countEl.textContent = count;
-    if (scanBtn) scanBtn.textContent = 'Ausgewählte scannen (' + count + ')';
+let angesagt = '';
+function standZeigen(p, serie) {
+  const schreiben = p.phase === 'Schreiben';
+  let phase = p.phase, zaehler, anteil, ansage;
+  if (p.phase === 'Prüfen') {
+    zaehler = 'Datei ' + p.current + ' von ' + p.total;
+    anteil = p.percent;
+    ansage = 'Prüfen, ' + Math.floor(p.percent / 25) * 25 + ' Prozent';
   } else {
-    if (bar) bar.classList.add('wn-hidden');
-    if (singleBtn) singleBtn.classList.remove('wn-hidden');
+    phase = 'Schritt ' + (schreiben ? 2 : 1) + ' von 2: ' + p.phase;
+    const teil = p.phase === 'Lautstärke messen' ? p.current - 0.5 : p.current - 1;
+    anteil = (schreiben ? 50 : 0) + teil / p.total * 50;
+    const gesamt = p.phase === 'Lautstärke messen' && p.text === serie && p.current === p.total;
+    zaehler = gesamt ? 'alle Folgen' : 'Folge ' + p.current + ' von ' + p.total;
+    ansage = p.phase + ', ' + zaehler;
+  }
+  $('arbeit-phase').textContent = phase;
+  $('arbeit-stand').textContent = zaehler + (p.text ? ' · ' + p.text : '');
+  $('arbeit-balken').value = anteil;
+  if (ansage !== angesagt) { angesagt = ansage; $('arbeit-ansage').textContent = ansage; }
+}
+
+// SSE bis complete. Bricht die Verbindung nur ab, verbindet der Browser selbst neu.
+function verfolgen(taskId, beiStand) {
+  return new Promise((fertig, fehlgeschlagen) => {
+    const es = state.es = new EventSource('/api/import/progress/' + encodeURIComponent(taskId));
+    es.addEventListener('open', () => { $('arbeit-verbindung').textContent = ''; });
+    es.addEventListener('progress', e => {
+      $('arbeit-verbindung').textContent = '';
+      beiStand(JSON.parse(e.data));
+    });
+    es.addEventListener('complete', e => { es.close(); fertig(JSON.parse(e.data)); });
+    es.addEventListener('error', e => {
+      if (e.data) {
+        es.close();
+        fehlgeschlagen(new Error(JSON.parse(e.data).message));
+      } else if (es.readyState === EventSource.CLOSED) {
+        const f = new Error('Verbindung verloren, Stand unbekannt.');
+        f.verbindung = true;
+        fehlgeschlagen(f);
+      } else {
+        $('arbeit-verbindung').textContent = 'Verbindung unterbrochen, verbinde neu …';
+      }
+    });
+  });
+}
+
+// --- Prüfen und Vorschau --------------------------------------------------
+
+function zurQuelle(text) {
+  state.nr++;
+  state.es?.close();
+  state.planId = null;
+  state.wahl = {};
+  $('preview').replaceChildren();
+  ansicht('quelle', 1);
+  haekchenAngleichen();
+  leisteZeichnen();
+  meldung('quelle-meldung', text);
+  fokus('quelle-titel');
+}
+
+async function pruefen(quelle) {
+  if (!quelle.length) return;
+  const nr = ++state.nr;
+  state.quelle = quelle;
+  state.planId = null;
+  state.wahl = {};
+  state.teileZahl = 0;
+  meldung('quelle-meldung');
+  meldung('start-meldung');
+  arbeitZeigen('pruefen');
+  try {
+    const {task_id} = await (await post('/api/import/plan', {paths: quelle.map(q => q[0])})).json();
+    if (nr !== state.nr) return;
+    const ergebnis = await verfolgen(task_id, p => standZeigen(p));
+    if (nr !== state.nr) return;
+    state.planId = ergebnis.plan_id;
+    await vorschauLaden();
+    if (nr !== state.nr) return;
+    ansicht('vorschau', 2);
+    fokus('vorschau-titel');
+  } catch (e) {
+    if (nr === state.nr) zurQuelle('Prüfen fehlgeschlagen. ' + e.message.replace(/: ff(probe|mpeg) rc=.*$/s, ' lässt sich nicht lesen.'));
   }
 }
 
-// Quelle wählen → Plan anlegen (Prüfen mit Fortschritt) → Vorschau laden
-function confirmSelection() {
-  const paths = window._multiSelectedPaths.size > 0
-    ? Array.from(window._multiSelectedPaths)
-    : (state.selectedPath ? [state.selectedPath] : []);
-  if (paths.length === 0) return;
-  goToPhase2();
-  document.getElementById('preview').innerHTML = '';
-  document.getElementById('result').innerHTML = '';
-  document.getElementById('select-folder-btn').disabled = true;
-  document.getElementById('file-browser').classList.add('wn-hidden');
-  document.getElementById('selection-display').classList.add('wn-hidden');
-  document.getElementById('progress-container').classList.remove('wn-hidden');
-  fortschrittZeigen('Prüfen wird gestartet …', 0);
+async function vorschauLaden() {
+  const nr = state.nr;
+  const html = await (await anfrage('/api/import/plan/' + encodeURIComponent(state.planId) + '/vorschau')).text();
+  if (nr !== state.nr) return;
+  $('preview').innerHTML = html;
+  const daten = $('ordner-daten');
+  zeigen($('import-start-btn'), !!daten);
+  if (!daten) {   // Plan abgelaufen: die Meldung steht im Vorschau-Teil
+    meldung('start-meldung', 'Bitte die Vorschau neu laden.', 'warning',
+            {text: 'Vorschau neu laden', tun: () => pruefen(state.quelle)});
+    return;
+  }
+  state.ordnerDaten = Object.fromEntries(JSON.parse(daten.textContent).map(o => [o.number, o]));
+  if (state.quelle.length) {
+    $('vorschau-quellen').textContent = (state.quelle.length > 1 ? state.quelle.length + ' Ordner: ' : 'Ordner: ')
+      + state.quelle.map(q => q[1]).join(', ');
+  }
+  const teile = [...document.querySelectorAll('fieldset.app-teil')];
+  if (teile.length !== state.teileZahl) state.wahl = {};   // Aufteilung hat sich geändert
+  state.teileZahl = teile.length;
+  teile.forEach(fs => {
+    const wahl = state.wahl[fs.dataset.index];
+    if (wahl?.ordner !== undefined) fs.querySelector('.teil-ordner').value = wahl.ordner;
+    teilZeichnen(fs);
+  });
+  startBeschriften();
+  if (window.lucide) lucide.createIcons();
+  $('import-start-btn').disabled = false;
+}
 
-  fetch('/api/import/plan', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({paths: paths}),
-  })
-  .then(async function(r) {
-    const daten = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
-    return daten.task_id;
-  })
-  .then(function(taskId) {
-    return verfolgen(taskId, function(ergebnis) {
-      state.planId = ergebnis.plan_id;
-      return vorschauLaden();
-    });
-  })
-  .catch(function(e) {
-    document.getElementById('progress-container').classList.add('wn-hidden');
-    fehlerZeigen(e.message || String(e));
-    document.getElementById('select-folder-btn').disabled = false;
-  })
-  .finally(function() {
-    document.getElementById('progress-container').classList.add('wn-hidden');
+// Inhalt eines belegten Zielordners und die Wahl Anhängen/Ersetzen
+function teilZeichnen(fs) {
+  const idx = fs.dataset.index;
+  const box = fs.querySelector('.teil-inhalt');
+  const n = Number(fs.querySelector('.teil-ordner').value);
+  const info = state.ordnerDaten[n];
+  box.replaceChildren();
+  if (!info) return;
+
+  const neu = Number(fs.dataset.tracks);
+  const hoechstens = fs.dataset.obergrenze === 'ja';
+  const inhalt = el('div', {class: 'app-belegt'},
+    el('p', {class: 'm-0 wrap-anywhere'},
+       el('strong', {}, 'Ordner ' + zwei(n) + ' ist belegt: '),
+       (info.series || 'Ohne Titel') + ', ' + info.track_count + ' Tracks'));
+
+  if (info.folgen.length) {
+    inhalt.append(el('details', {open: info.folgen.length <= 4},
+      el('summary', {class: 'app-summary'}, info.folgen.length === 1 ? '1 Folge' : info.folgen.length + ' Folgen'),
+      el('ul', {class: 'app-folgen'}, ...info.folgen.map(f => el('li', {},
+        el('span', {class: 'tabular-nums text-text-muted whitespace-nowrap'}, drei(f.von) + '–' + drei(f.bis)),
+        el('span', {class: 'wrap-anywhere'}, f.titel))))));
+  }
+  if (info.reihe) {
+    inhalt.append(el('p', {class: 'app-warnung'},
+      'Teil der Reihe „' + info.reihe.serie + '“ (' + zwei(info.reihe.von) + '–' + zwei(info.reihe.bis) +
+      '). Anhängen oder Ersetzen ändert nur diesen einen Ordner.'));
+  }
+
+  const anhaengenGesperrt = !info.import_json ? 'nicht möglich, die Folgenliste fehlt'
+    : info.track_count + neu > MAX_TRACKS ? 'nicht möglich, mehr als ' + MAX_TRACKS + ' Tracks' : null;
+  const wahl = state.wahl[idx] || (state.wahl[idx] = {});
+  if (anhaengenGesperrt && wahl.modus === 'anhaengen') delete wahl.modus;
+  const radio = (wert, titel, text, gesperrt) => el('label', {class: 'app-wahl'},
+    el('input', {type: 'radio', name: 'modus-' + idx, value: wert, class: 'app-check',
+                 checked: wahl.modus === wert, disabled: gesperrt}),
+    el('span', {}, el('span', {class: 'font-bold'}, titel), el('span', {class: 'block text-text-muted'}, text)));
+  inhalt.append(el('fieldset', {class: 'app-modus'},
+    el('legend', {class: 'sr-only'}, 'Ordner ' + zwei(n) + ': anhängen oder ersetzen'),
+    radio('anhaengen', 'Anhängen', anhaengenGesperrt ? 'Hier ' + anhaengenGesperrt + '.'
+      : 'Danach ' + (hoechstens ? 'höchstens ' : '') + (info.track_count + neu) + ' Tracks.', !!anhaengenGesperrt),
+    radio('ersetzen', 'Ersetzen', 'Löscht die ' + info.track_count + ' vorhandenen Tracks.', false)));
+  box.append(inhalt);
+}
+
+function teileLesen() {
+  return [...document.querySelectorAll('fieldset.app-teil')].map(fs => {
+    const ordner = Number(fs.querySelector('.teil-ordner').value) || null;
+    const radio = fs.querySelector('input[type=radio]:checked');
+    return {fs, index: Number(fs.dataset.index), ordner, belegt: !!state.ordnerDaten[ordner],
+            modus: radio ? radio.value : null};
   });
 }
 
-function vorschauLaden() {
-  return fetch('/api/import/plan/' + state.planId + '/vorschau')
-    .then(function(r) { return r.text(); })
-    .then(function(html) {
-      document.getElementById('preview').innerHTML = html;
-      if (window.lucide) lucide.createIcons();
-      return zielordnerFuellen();
-    });
+// Der Knopf nennt das Ziel: die Auswahl kann hinter der festen Leiste liegen
+function startBeschriften() {
+  const teile = teileLesen();
+  const t = teile[0];
+  let text = 'Import starten';
+  if (teile.length > 1) {
+    const ersetzt = teile.some(x => x.belegt && x.modus === 'ersetzen');
+    text = (ersetzt ? 'Ersetzen und in ' : 'In ') + teile.length + ' Ordner importieren';
+  } else if (t?.ordner) {
+    if (!t.belegt) text = 'In Ordner ' + zwei(t.ordner) + ' importieren';
+    else if (t.modus === 'ersetzen') text = 'Ordner ' + zwei(t.ordner) + ' ersetzen';
+    else if (t.modus === 'anhaengen') text = 'An Ordner ' + zwei(t.ordner) + ' anhängen';
+  }
+  $('import-start-btn').textContent = text;
 }
 
-// Zielordner-Auswahl: alle 1–99, belegte mit Inhalt; Vorschlag aus dem Plan
-function zielordnerFuellen() {
-  return Promise.all([
-    fetch('/api/sd/folders').then(r => r.json()),
-    fetch('/api/import/plan/' + state.planId).then(r => r.json()),
-  ]).then(function([sd, plan]) {
-    const belegt = {};
-    sd.folders.forEach(f => { if (f.occupied) belegt[f.number] = f.label; });
-    document.querySelectorAll('select.teil-ordner').forEach(function(sel) {
-      const idx = Number(sel.dataset.index);
-      const vorschlag = plan.vorschlag[idx] || plan.frei[idx] || 1;
-      sel.innerHTML = '';
-      for (let n = 1; n <= 99; n++) {
-        const o = document.createElement('option');
-        o.value = n;
-        o.textContent = belegt[n] ? belegt[n] : (String(n).padStart(2, '0') + ' (frei)');
-        sel.appendChild(o);
-      }
-      sel.value = vorschlag;
-      sel.onchange = () => modusAktualisieren(sel);
-      modusAktualisieren(sel);
+$('preview').addEventListener('change', async e => {
+  if (e.target.id === 'zusammenfassen') {
+    const an = e.target.checked;
+    const nr = state.nr;
+    e.target.disabled = true;
+    $('import-start-btn').disabled = true;
+    meldung('start-meldung');
+    try {
+      await post('/api/import/plan/' + encodeURIComponent(state.planId) + '/optionen', {zusammenfassen: an});
+      await vorschauLaden();
+      if (nr !== state.nr) return;
+      $('zusammenfassen')?.focus();
+      $('vorschau-ansage').textContent = 'Vorschau neu berechnet: ' + $('vorschau-summe').textContent;
+    } catch (fehler) {
+      if (nr !== state.nr) return;
+      const cb = $('zusammenfassen');
+      cb.checked = !an;
+      cb.disabled = false;
+      meldung('start-meldung', fehler.message, 'error', fehler.status === 409
+        ? {text: 'Vorschau neu laden', tun: () => pruefen(state.quelle)} : null);
+    } finally {
+      $('import-start-btn').disabled = false;
+    }
+    return;
+  }
+  const fs = e.target.closest('fieldset.app-teil');
+  if (!fs) return;
+  const wahl = state.wahl[fs.dataset.index] || (state.wahl[fs.dataset.index] = {});
+  if (e.target.classList.contains('teil-ordner')) {
+    wahl.ordner = e.target.value;
+    delete wahl.modus;     // Ersetzen gilt nie ungefragt für einen anderen Ordner
+    teilZeichnen(fs);
+  } else if (e.target.type === 'radio') {
+    wahl.modus = e.target.value;
+  }
+  meldung('start-meldung');
+  startBeschriften();
+});
+
+// --- Import ---------------------------------------------------------------
+
+function pruefeZiele(teile) {
+  const vergeben = new Set();
+  const mehrere = teile.length > 1;
+  for (const t of teile) {
+    const wo = mehrere ? 'Teil ' + (t.index + 1) + ': ' : '';
+    const ordnerFeld = t.fs.querySelector('.teil-ordner');
+    if (!t.ordner) return [wo + 'Bitte einen Ordner wählen.', ordnerFeld];
+    if (vergeben.has(t.ordner)) return ['Ordner ' + zwei(t.ordner) + ' ist zweimal gewählt.', ordnerFeld];
+    vergeben.add(t.ordner);
+    if (t.belegt && !t.modus) {
+      return ['Ordner ' + zwei(t.ordner) + ' ist belegt: Anhängen oder Ersetzen wählen.',
+              t.fs.querySelector('input[type=radio]:not(:disabled)')];
+    }
+  }
+  return null;
+}
+
+async function starten() {
+  const knopf = $('import-start-btn');
+  const teile = teileLesen();
+  const problem = pruefeZiele(teile);
+  if (problem) {
+    meldung('start-meldung', problem[0]);
+    problem[1].focus({preventScroll: true});
+    problem[1].scrollIntoView({block: 'center'});
+    return;
+  }
+  meldung('start-meldung');
+  knopf.disabled = true;   // ein zweiter Tipp startet nichts
+  const nr = state.nr;
+  let veraltet = false;
+  try {
+    const senden = teile.map(t => ({index: t.index, ordner: t.ordner, modus: t.belegt ? t.modus : 'ersetzen'}));
+    const {task_id} = await (await post('/api/import/start', {plan_id: state.planId, teile: senden})).json();
+    const lauf = {
+      taskId: task_id, planId: state.planId, quelle: state.quelle,
+      serie: $('vorschau-titel').textContent,
+      teile: teile.map(t => ({ordner: t.ordner, folgen: t.fs.dataset.folgen.split(',').map(Number)})),
+    };
+    speicher.schreiben(lauf);
+    await laufVerfolgen(lauf);
+  } catch (e) {
+    if (nr === state.nr) {
+      veraltet = e.status === 409 && e.message.includes('Vorschau');
+      meldung('start-meldung', e.message, 'error',
+              veraltet ? {text: 'Vorschau neu laden', tun: () => pruefen(state.quelle)} : null);
+    }
+  } finally {
+    knopf.disabled = veraltet;   // erst die Vorschau neu laden
+  }
+}
+
+async function laufVerfolgen(lauf) {
+  arbeitZeigen('import');
+  let zuletzt = null;
+  try {
+    const ergebnis = await verfolgen(lauf.taskId, p => {
+      zuletzt = p;
+      standZeigen(p, lauf.serie);
     });
+    speicher.loeschen();
+    await ergebnisZeigen(ergebnis);
+  } catch (e) {
+    await laufGescheitert(lauf, e, zuletzt);
+  }
+}
+
+async function laufGescheitert(lauf, e, zuletzt) {
+  if (e.verbindung) {   // Stand bleibt gespeichert, Neuladen fragt erneut
+    zeigen($('abbrechen-btn'), false);
+    meldung('arbeit-meldung', e.message, 'warning', {text: 'Seite neu laden', tun: () => location.reload()});
+    return;
+  }
+  speicher.loeschen();
+  if (e.message === 'Aufgabe nicht gefunden') {
+    zurQuelle('Der Stand des letzten Imports ist nicht mehr bekannt. Bitte in der Übersicht nachsehen.');
+    return;
+  }
+  // Teile werden der Reihe nach geschrieben; was vor der aktuellen Folge lag, ist fertig
+  const fertig = zuletzt?.phase === 'Schreiben'
+    ? lauf.teile.filter(t => t.folgen.every(f => f < zuletzt.current)).map(t => zwei(t.ordner)) : [];
+  const text = (state.abbruch ? 'Import abgebrochen.' : 'Import fehlgeschlagen: ' + e.message)
+    + (fertig.length ? ' Schon geschrieben: Ordner ' + fertig.join(', ') + '. Die übrigen Ordner sind unverändert.'
+                     : ' Am Zielordner wurde nichts geändert.');
+  const art = state.abbruch ? 'warning' : 'error';
+  state.quelle = lauf.quelle;
+  state.planId = lauf.planId;
+  state.teileZahl = lauf.teile.length;
+  lauf.teile.forEach((t, i) => { state.wahl[i] = {ordner: String(t.ordner), modus: state.wahl[i]?.modus}; });
+  try {
+    await vorschauLaden();
+    ansicht('vorschau', 2);
+    if ($('ordner-daten')) meldung('start-meldung', text, art);
+    else meldung('start-meldung', text, art, {text: 'Vorschau neu laden', tun: () => pruefen(state.quelle)});
+    fokus('vorschau-titel');
+  } catch (_) {
+    zurQuelle(text);
+  }
+}
+
+async function abbrechen() {
+  if (state.arbeit === 'pruefen') {   // noch nichts geschrieben: einfach zurück
+    zurQuelle();
+    return;
+  }
+  const knopf = $('abbrechen-btn');
+  knopf.disabled = true;
+  knopf.textContent = 'Wird abgebrochen …';
+  state.abbruch = true;
+  meldung('arbeit-meldung');
+  try {
+    await post('/api/import/abbrechen');
+  } catch (e) {
+    state.abbruch = false;
+    knopf.disabled = false;
+    knopf.textContent = 'Abbrechen';
+    meldung('arbeit-meldung', e.message);
+  }
+}
+
+// --- Ergebnis -------------------------------------------------------------
+
+async function ergebnisZeigen(ergebnis) {
+  let ordner = {};
+  try {
+    const daten = await (await anfrage('/api/sd/folders')).json();
+    ordner = Object.fromEntries(daten.folders.filter(f => f.occupied).map(f => [f.number, f]));
+  } catch (_) { /* ohne Folgenliste weiter */ }
+
+  // Formular weg: nichts kann ein zweites Mal gestartet werden
+  state.planId = null;
+  state.wahl = {};
+  state.marken.clear();
+  $('preview').replaceChildren();
+  meldung('start-meldung');
+
+  const blocks = ergebnis.teile.map(t => {
+    const angehaengt = t.modus === 'anhaengen' && t.tracks_nachher > t.neu;
+    const folgen = ordner[t.ordner]?.folgen || [];
+    return el('section', {class: 'mb-6'},
+      el('h3', {class: 'wn-card-title wrap-anywhere'}, 'Ordner ' + zwei(t.ordner) + ' · ' + (ordner[t.ordner]?.series || ergebnis.serie)),
+      el('p', {class: 'wn-card-text mb-2'},
+        (angehaengt ? t.neu + ' Tracks angehängt, jetzt ' + t.tracks_nachher : t.tracks_nachher + ' Tracks geschrieben')
+        + ', ' + t.kodiert + ' neu kodiert.'),
+      folgen.length ? el('table', {class: 'wn-table'},
+        el('thead', {}, el('tr', {}, el('th', {scope: 'col'}, 'Folge'), el('th', {scope: 'col', class: 'w-28'}, 'von–bis'))),
+        el('tbody', {}, ...folgen.map(f => el('tr', {},
+          el('td', {class: 'wrap-anywhere'}, f.titel),
+          el('td', {class: 'whitespace-nowrap align-top!'}, drei(f.von) + '–' + drei(f.bis)))))) : null,
+      el('a', {href: '/sd/' + t.ordner, class: 'wn-link'}, 'Ordner ' + zwei(t.ordner) + ' ansehen'));
   });
+  if (ergebnis.warnungen.length) {
+    blocks.push(el('details', {},
+      el('summary', {class: 'app-summary'}, ergebnis.warnungen.length + (ergebnis.warnungen.length === 1 ? ' Hinweis' : ' Hinweise')),
+      el('ul', {class: 'text-text-muted m-0 pl-5'}, ...ergebnis.warnungen.map(w => el('li', {class: 'wrap-anywhere'}, w)))));
+  }
+  $('result').replaceChildren(...blocks);
+  ansicht('ergebnis', 3);
+  fokus('ergebnis-titel');
 }
 
-// Anhängen nur bei belegten Ordnern anbieten
-function modusAktualisieren(ordnerSel) {
-  const idx = ordnerSel.dataset.index;
-  const modus = document.querySelector('select.teil-modus[data-index="' + idx + '"]');
-  if (!modus) return;
-  const belegt = ordnerSel.options[ordnerSel.selectedIndex].textContent.indexOf('(frei)') === -1;
-  modus.querySelector('option[value="anhaengen"]').disabled = !belegt;
-  if (!belegt) modus.value = 'ersetzen';
-}
+// --- Start ----------------------------------------------------------------
 
-// Schalter „Kurze Tracks zusammenfassen“: Plan neu rechnen, Vorschau neu laden
-function zusammenfassenGeaendert(cb) {
-  fetch('/api/import/plan/' + state.planId + '/optionen', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({zusammenfassen: cb.checked}),
-  })
-  .then(async function(r) {
-    const daten = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
-    return vorschauLaden();
-  })
-  .catch(function(e) { fehlerZeigen(e.message || String(e)); });
-}
+$('pruefen-btn').addEventListener('click', () => pruefen(auswahl()));
+$('zurueck-btn').addEventListener('click', () => zurQuelle());
+$('import-start-btn').addEventListener('click', starten);
+$('abbrechen-btn').addEventListener('click', abbrechen);
+$('neu-btn').addEventListener('click', () => zurQuelle());
+leisteZeichnen();
 
-function teilWahl() {
-  return Array.from(document.querySelectorAll('select.teil-ordner')).map(function(sel) {
-    const idx = Number(sel.dataset.index);
-    const modus = document.querySelector('select.teil-modus[data-index="' + sel.dataset.index + '"]');
-    return {index: idx, ordner: Number(sel.value), modus: modus ? modus.value : 'ersetzen'};
-  });
-}
-
-// Start: nur Plan-ID und Zielordner je Teil
-function importStarten() {
-  const btn = document.getElementById('import-start-btn');
-  if (btn) btn.disabled = true;
-  document.getElementById('result').innerHTML = '';
-  document.getElementById('progress-container').classList.remove('wn-hidden');
-  fortschrittZeigen('Import wird gestartet …', 0);
-  fetch('/api/import/start', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({plan_id: state.planId, teile: teilWahl()}),
-  })
-  .then(async function(r) {
-    const daten = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
-    return verfolgen(daten.task_id, function(ergebnis) {
-      document.getElementById('preview').innerHTML = '';
-      document.getElementById('result').innerHTML = ergebnisText(ergebnis);
-    });
-  })
-  .catch(function(e) {
-    fehlerZeigen(e.message || String(e));
-    if (btn) btn.disabled = false;
-  })
-  .finally(function() {
-    document.getElementById('progress-container').classList.add('wn-hidden');
-  });
-}
-
-function importAbbrechen() {
-  fetch('/api/import/abbrechen', {method: 'POST'})
-    .then(async function(r) {
-      const daten = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
-    })
-    .catch(function(e) { fehlerZeigen(e.message || String(e)); });
-}
-
-function ergebnisText(ergebnis) {
-  const zeilen = (ergebnis.teile || []).map(function(t) {
-    const art = t.modus === 'anhaengen' ? 'angehängt' : 'ersetzt';
-    return '<li>Ordner ' + String(t.ordner).padStart(2, '0') + ': ' + t.tracks_nachher +
-           ' Tracks (' + art + ', ' + t.neu + ' neu, ' + t.kodiert + ' neu kodiert)</li>';
-  }).join('');
-  return '<div class="wn-alert wn-alert-success" role="status"><div class="wn-alert-body">' +
-         '<p class="wn-alert-text">Import fertig.</p><ul>' + zeilen + '</ul></div></div>' +
-         '<button type="button" onclick="resetAll()" class="wn-btn wn-btn-secondary mt-3">← Neues Hörspiel importieren</button>';
-}
-
-function fortschrittZeigen(text, prozent) {
-  document.getElementById('progress-text').textContent = text;
-  document.getElementById('progress-bar').style.width = prozent + '%';
-}
-
-// SSE-Fortschritt; ruft onFertig(ergebnis) bei complete, zeigt Fehler bei error
-function verfolgen(taskId, onFertig) {
-  return new Promise(function(resolve, reject) {
-    const es = new EventSource('/api/import/progress/' + taskId);
-    es.addEventListener('progress', function(e) {
-      const p = JSON.parse(e.data);
-      const text = p.phase + ' ' + p.current + ' von ' + p.total + (p.text ? ': ' + p.text : '');
-      fortschrittZeigen(text, p.percent || 0);
-    });
-    es.addEventListener('complete', function(e) {
-      es.close();
-      Promise.resolve(onFertig(JSON.parse(e.data))).then(resolve, reject);
-    });
-    es.addEventListener('error', function(e) {
-      es.close();
-      let msg = 'Verbindung unterbrochen.';
-      if (e.data) { try { msg = JSON.parse(e.data).message; } catch (_) {} }
-      reject(new Error(msg));
-    });
-  });
-}
-
-function resetAll() {
-  state = {selectedPath: null, planId: null, taskSource: null};
-  window._multiSelectedPaths = new Set();
-  clearSelection();
-  goToPhase1();
-}
+const offen = speicher.lesen();
+if (offen?.taskId) laufVerfolgen(offen);
+})();
 </script>
 {% endblock %}

@@ -424,3 +424,17 @@ def test_loch_in_sehr_leiser_folge_wird_erkannt(tmp_path):
     gesamt = 6 * rate + len(loch)
     assert nl._suche_loch(pcm, len(links), gesamt) is None
     assert nl._suche_loch(pcm, len(links), gesamt, nl._absenkung(pcm)) is not None
+
+
+@braucht_ffmpeg
+@pytest.mark.parametrize("frames", [60000, 62550, 47 * 44100 + 1001])
+def test_limiter_ende_ohne_zeitstempelfehler_und_vollstaendig(tmp_path, frames):
+    pcm = tmp_path / "x.pcm"
+    start = 8075  # Stück am Ende der PCM, Beginn mitten im Block: löste den Fehler aus
+    roh = array.array("h", [3000, -3000] * 50 + [-2500, 2500] * 50).tobytes()
+    pcm.write_bytes((roh * ((start + frames) // 100 + 1))[:(start + frames) * 4])
+    ziel = tmp_path / "x.mp3"
+    lh.kodiere_stueck(pcm, start, start + frames, ziel, 3)  # wirft bei jeder ffmpeg-Meldung
+    a = pcm_von(ziel)
+    assert len(a) // 2 >= frames
+    assert rms(a[2 * (frames - 2000):2 * (frames - 200)]) > 500  # Ton bis zum Ende

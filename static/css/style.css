@@ -31,15 +31,9 @@
 /* App-Titel in Seitenleiste und mobiler Kopfzeile, Link zur Startseite */
 .app-title { display: inline-flex; align-items: center; min-height: var(--wn-touch-min); }
 
-/* Schritte beim Import: der aktuelle ist eingekreist, erledigte sind anklickbar */
-.app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); min-height: var(--wn-touch-min); color: var(--color-text-muted); }
+/* Schritte beim Import: der aktuelle ist eingekreist, erledigte sind abgehakt */
+.app-step { display: flex; align-items: center; gap: calc(var(--spacing) * 2); color: var(--color-text-muted); }
 .app-step[data-state="current"] { color: var(--color-text); font-weight: 700; }
-.app-step[data-state="done"] {
-  color: var(--color-text);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
 .app-step-circle {
   display: inline-flex;
   align-items: center;
@@ -68,9 +62,91 @@
 }
 
 /* Tabellenzellen mit Link: ruhige Schrift, volle Trefferhöhe */
-.app-table-link { display: inline-flex; align-items: center; min-height: var(--wn-touch-min); color: var(--color-text); }
+.app-table-link { display: inline-flex; align-items: center; min-width: var(--wn-touch-min); min-height: var(--wn-touch-min); color: var(--color-text); }
 
 /* Breite Tabellen scrollen in ihrem eigenen Kasten */
 .overflow-x-auto { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .overflow-x-auto::-webkit-scrollbar { height: 4px; }
 .overflow-x-auto::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 2px; }
+
+/* Fokus und Sprungziele liegen nicht unter Kopfzeile oder fester Leiste */
+html { scroll-padding-top: calc(var(--wn-header-height) + 1rem); scroll-padding-bottom: 8rem; }
+
+/* Ordnerliste: seitenlang, kein eigener Scrollkasten */
+.app-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+.app-zeile { display: flex; align-items: stretch; border-bottom: 1px solid var(--color-border); }
+.app-zeile:hover { background: var(--color-surface-light); }
+
+/* Feste Leiste unten: Auswahl und Hauptknopf */
+.app-leiste {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: calc(var(--spacing) * 4);
+  padding: calc(var(--spacing) * 3) 0 calc(var(--spacing) * 3 + env(safe-area-inset-bottom));
+  background: var(--color-background);
+  border-top: 1px solid var(--color-border);
+}
+
+.app-marken {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+  max-height: 6.5rem;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0 0 calc(var(--spacing) * 2);
+  padding: 2px;
+}
+.app-marke {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-height: var(--wn-touch-min);
+  padding: var(--spacing) calc(var(--spacing) * 3);
+  background: var(--color-surface-light);
+  color: var(--color-text);
+  border: 1px solid var(--wn-line, var(--color-border));
+  border-radius: var(--radius-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Fortschrittsbalken */
+.app-balken {
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+  margin-bottom: calc(var(--spacing) * 3);
+  appearance: none;
+  border: 1px solid var(--wn-line, var(--color-border));
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: var(--color-surface-light);
+  accent-color: var(--color-accent);
+}
+.app-balken::-webkit-progress-bar { background: var(--color-surface-light); }
+.app-balken::-webkit-progress-value { background: var(--color-accent); }
+.app-balken::-moz-progress-bar { background: var(--color-accent); }
+
+/* Zielordner */
+.app-teil { min-width: 0; margin: 0 0 calc(var(--spacing) * 5); padding: 0; border: 0; }
+.app-teil > legend { margin-bottom: calc(var(--spacing) * 2); padding: 0; }
+.app-belegt { padding-left: calc(var(--spacing) * 3); border-left: 3px solid var(--wn-line, var(--color-border)); }
+.app-modus { min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-wahl { display: flex; align-items: flex-start; gap: calc(var(--spacing) * 3); min-height: var(--wn-touch-min); padding: calc(var(--spacing) * 2) 0; cursor: pointer; }
+.app-wahl:has(input:disabled) { cursor: default; opacity: 0.65; }
+.app-warnung { margin: calc(var(--spacing) * 2) 0; padding-left: calc(var(--spacing) * 3); border-left: 4px solid var(--color-warning-dot); }
+
+.app-summary { min-height: var(--wn-touch-min); padding: calc(var(--spacing) * 2.5) 0; cursor: pointer; }
+.app-folgen { list-style: none; margin: 0 0 calc(var(--spacing) * 2); padding: 0; }
+.app-folgen li { display: flex; gap: calc(var(--spacing) * 3); }
+
+/* Nummer und Summe einer Reihe auf Höhe der Aufklapp-Zeile */
+.app-reihe-nr { display: inline-block; padding-top: calc(var(--spacing) * 2.5); }
+
+.app-reihe-liste { list-style: none; margin: 0; padding: 0; }
+.app-reihe-liste li { padding: var(--spacing) 0; border-top: 1px solid var(--color-border); }
+
+/* Nur per Skript angesprungene Überschriften: kein Rahmen um Text, der nichts tut */
+h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none; }

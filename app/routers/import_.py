@@ -8,9 +8,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from .. import importlauf, importplan
+from .. import config, importlauf, importplan
 from .. import zusammenfassen as zf
 from ..importplan import ImportFehler, PlanVeraltetFehler
+from ..overview import ordner_uebersicht
 from ..render import render
 
 router = APIRouter()
@@ -40,9 +41,18 @@ def resolve_source(value: str) -> Path:
 SYSTEM_EXCLUDED = {"/proc", "/sys", "/dev", "/run", "/lost+found", "/snapshots", "/backups", "@eaDir"}
 
 
+def start_pfad() -> str:
+    """Startordner des Browsers, relativ zu NAV_ROOT: SOURCE_DIR, sonst /source."""
+    root = NAV_ROOT.resolve()
+    quelle = config.SOURCE_DIR.resolve()
+    if quelle != root and quelle.is_relative_to(root) and quelle.is_dir():
+        return str(quelle.relative_to(root))
+    return "source"
+
+
 @router.get("/import")
 async def import_page(request: Request):
-    return render("import.html", {"request": request})
+    return render("import.html", {"request": request, "start": start_pfad()})
 
 
 @router.get("/browse/{path:path}")
@@ -98,13 +108,19 @@ async def browse(request: Request, path: str = "", q: str = ""):
         ql = q.lower()
         items = [i for i in items if ql in i["name"].lower()]
 
+    # Der Startordner selbst (und alles darüber) wird nicht als Ganzes angeboten
+    start = (NAV_ROOT / start_pfad()).resolve()
+    waehlbar = not start.is_relative_to(target) and bool(
+        any(i["type"] == "folder" or i["name"].endswith(".mp3") for i in items))
+
     return render("partials/browser.html", {
         "request": request,
         "crumbs": crumbs,
         "items": items,
-        "current_path": str(target),
+        "current_path": "" if target == NAV_ROOT.resolve() else str(target.relative_to(NAV_ROOT.resolve())),
+        "current_name": target.name,
+        "waehlbar": waehlbar,
         "parent_path": None if target == NAV_ROOT.resolve() else ("" if target.parent == NAV_ROOT.resolve() else str(target.parent.relative_to(NAV_ROOT))),
-        "query": q,
     })
 
 
@@ -181,13 +197,14 @@ async def api_import_plan_vorschau(plan_id: str):
 
 @router.get("/api/import/plan/{plan_id}/vorschau")
 async def api_import_plan_html(request: Request, plan_id: str):
-    """Vorschau als HTML-Teil für die Oberfläche (Layout folgt separat)."""
+    """Vorschau als HTML-Teil für die Oberfläche."""
     try:
         plan = importplan.hole(plan_id)
     except PlanVeraltetFehler as e:
         return render("partials/preview.html", {"request": request, "error": str(e)})
     return render("partials/preview.html", {"request": request,
-                                            "plan": importplan.plan_vorschau_json(plan)})
+                                            "plan": importplan.plan_vorschau_json(plan),
+                                            "ordner": ordner_uebersicht()})
 
 
 class OptionenRequest(BaseModel):
@@ -246,6 +263,8 @@ async def api_import_start(req: StartRequest):
             _tasks[task_id]["error"] = _fehler_text(e)
             _tasks[task_id]["status"] = "error"
         finally:
+            # Ein Abbruch gilt nur für diesen Lauf, sonst scheitert die nächste Prüfung
+            zf.abbruch_zuruecksetzen()
             _laufender_import["task"] = None
             _import_sperre.release()
 

@@ -1,66 +1,102 @@
-{% from "weitzelnet/_components.html" import card, alert, btn %}
+{# Vorschau eines Import-Plans. Zielordner-Hinweise und Start steuert import.html. #}
+{% from "weitzelnet/_components.html" import alert %}
 
 <div id="preview-inhalt">
-{% call card() %}
-<h2 class="wn-card-title mb-2">Vorschau</h2>
 {% if error %}
 {{ alert(error, variant="error", class="wrap-anywhere") }}
 {% else %}
-<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 mb-4">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ plan.serie }}</dd>
-  <dt class="text-text-muted">Tracks vorher:</dt><dd class="m-0 text-text">{{ plan.gesamt_vorher }}</dd>
-  <dt class="text-text-muted">Tracks nachher:</dt><dd class="m-0 text-text">{% if plan.gesamt_obergrenze %}höchstens {% endif %}{{ plan.gesamt_nachher }}</dd>
-  <dt class="text-text-muted">Neukodierungen:</dt><dd class="m-0 text-text">{{ plan.kodierungen_sicher }}{% if plan.kodierungen_offen %} bis {{ plan.kodierungen_sicher + plan.kodierungen_offen }}{% endif %}</dd>
-</dl>
+{% set nf = '%02d' %}
+<h2 id="vorschau-titel" class="wn-card-title wrap-anywhere" tabindex="-1">{{ plan.serie }}</h2>
+<p id="vorschau-quellen" class="wn-card-text wrap-anywhere mb-3"></p>
 
-<div class="mb-4">
-  <input type="checkbox" id="zusammenfassen" class="app-check"
+<p class="text-lg mb-1" id="vorschau-summe">
+  <strong>{{ plan.gesamt_vorher }} → {% if plan.gesamt_obergrenze %}höchstens {% endif %}{{ plan.gesamt_nachher }} Tracks</strong>
+  · {{ plan.folgen|length }} Folge{% if plan.folgen|length != 1 %}n{% endif %}
+</p>
+<p class="wn-card-text mb-4">
+  Neu kodiert:
+  {% set max_kod = plan.kodierungen_sicher + plan.kodierungen_offen %}
+  {% if plan.gesamt_obergrenze %}höchstens {{ max_kod }}{% elif plan.kodierungen_offen %}{{ plan.kodierungen_sicher }} bis {{ max_kod }}{% else %}{{ plan.kodierungen_sicher }}{% endif %}.
+  Die Lautstärke wird immer angeglichen.
+</p>
+
+<label class="flex items-start gap-3 min-h-11 py-2 mb-4 {% if plan.zusammenfassen_gesperrt %}cursor-default{% else %}cursor-pointer{% endif %}">
+  <input type="checkbox" id="zusammenfassen" class="app-check mt-0.5" aria-describedby="zusammenfassen-hinweis"
          {% if plan.zusammenfassen %}checked{% endif %}
-         {% if plan.zusammenfassen_gesperrt %}disabled{% endif %}
-         onchange="zusammenfassenGeaendert(this)">
-  <label for="zusammenfassen" class="min-h-11 inline-flex items-center cursor-pointer">
-    Kurze Tracks zusammenfassen (bis 5 min)
-    {% if plan.zusammenfassen_gesperrt %}<span class="text-text-muted">– bei Musik gesperrt</span>{% endif %}
-  </label>
-</div>
+         {% if plan.zusammenfassen_gesperrt %}disabled{% endif %}>
+  <span>
+    <span class="font-bold">Kurze Tracks zusammenfassen</span>
+    <span id="zusammenfassen-hinweis" class="block text-text-muted">
+      {% if plan.zusammenfassen_gesperrt %}Gesperrt: Die Quelle liegt unter „Musik“. Die Titel bleiben einzeln.
+      {% else %}Stücke bis 5 Minuten, nie über Folgengrenzen. Bei Liedern ausschalten.{% endif %}
+    </span>
+  </span>
+</label>
 
-<div class="overflow-x-auto mb-4">
-<table class="wn-table">
+{% if plan.warnungen %}
+<details class="mb-4">
+  <summary class="app-summary">{{ plan.warnungen|length }} Hinweis{% if plan.warnungen|length != 1 %}e{% endif %} zur Quelle</summary>
+  <ul class="text-text-muted m-0 pl-5">
+    {% for w in plan.warnungen %}<li class="wrap-anywhere">{{ w }}</li>{% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+<table class="wn-table mb-2">
+  <caption class="sr-only">Tracks je Folge vor und nach dem Import</caption>
   <thead>
-    <tr><th>Folge</th><th class="w-24">Vorher</th><th class="w-24">Nachher</th></tr>
+    <tr><th scope="col">Folge</th><th scope="col" class="w-20 text-right!">vorher</th><th scope="col" class="w-24 text-right!">nachher</th></tr>
   </thead>
   <tbody>
   {% for f in plan.folgen %}
     <tr>
-      <td class="break-words">{{ f.nummer }}. {{ f.title }}</td>
-      <td>{{ f.tracks_vorher }}</td>
-      <td>{% if f.obergrenze %}höchstens {% endif %}{{ f.tracks_nachher }}</td>
+      <td class="wrap-anywhere">{{ f.title }}</td>
+      <td class="text-right! align-top!">{{ f.tracks_vorher }}</td>
+      <td class="text-right! align-top!">{% if f.obergrenze %}höchstens {% endif %}{{ f.tracks_nachher }}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
-</div>
+{% if plan.gesamt_obergrenze %}
+<p class="wn-card-text mb-2">„höchstens“: Diese Folge wird erst beim Import an leisen Stellen neu geschnitten.</p>
+{% endif %}
 
-<h3 class="wn-card-title mb-2">Zielordner</h3>
+<h3 class="wn-card-title mt-6">{% if plan.teile|length > 1 %}Zielordner für {{ plan.teile|length }} Teile{% else %}Zielordner{% endif %}</h3>
+{% if plan.teile|length > 1 %}
+<p class="wn-card-text mb-3">
+  Ein Ordner fasst 255 Tracks.
+  {% if plan.vorschlag %}Vorgeschlagen: die freien Ordner {{ nf % plan.vorschlag[0] }}–{{ nf % plan.vorschlag[-1] }}.
+  {% else %}Es gibt keine {{ plan.teile|length }} freien Ordner hintereinander.{% endif %}
+</p>
+{% endif %}
+
+{% set belegt = ordner|map(attribute='number')|list %}
 {% for t in plan.teile %}
-<div class="mb-3 flex flex-wrap items-center gap-2">
-  <span class="text-text break-words">Teil {{ t.index + 1 }}: {{ t.von }}{% if t.bis != t.von %} – {{ t.bis }}{% endif %}
-    ({% if t.obergrenze %}höchstens {% endif %}{{ t.tracks }} Tracks)</span>
-  <select class="teil-ordner" data-index="{{ t.index }}" aria-label="Zielordner für Teil {{ t.index + 1 }}"></select>
-  <select class="teil-modus" data-index="{{ t.index }}" aria-label="Anhängen oder ersetzen">
-    <option value="ersetzen">Ersetzen</option>
-    <option value="anhaengen">Anhängen</option>
+<fieldset class="app-teil" data-index="{{ t.index }}" data-tracks="{{ t.tracks }}" data-folgen="{{ t.folgen|join(',') }}" data-obergrenze="{{ 'ja' if t.obergrenze else 'nein' }}">
+  {% if plan.teile|length > 1 %}
+  <legend class="font-bold wrap-anywhere">Teil {{ t.index + 1 }}: {{ t.von }}{% if t.bis != t.von %} bis {{ t.bis }}{% endif %}
+    <span class="font-normal text-text-muted">· {% if t.obergrenze %}höchstens {% endif %}{{ t.tracks }} Tracks</span></legend>
+  {% else %}
+  <legend class="sr-only">Zielordner</legend>
+  {% endif %}
+  {% set wunsch = plan.vorschlag[t.index] if plan.vorschlag else (plan.frei[t.index] if plan.frei|length > t.index else none) %}
+  <select class="wn-select teil-ordner" id="ziel-{{ t.index }}" aria-label="Ordner{% if plan.teile|length > 1 %} für Teil {{ t.index + 1 }}{% endif %}" aria-describedby="inhalt-{{ t.index }}">
+    {% if wunsch is none %}<option value="" selected>Ordner wählen …</option>{% endif %}
+    {% if plan.frei %}
+    <optgroup label="Frei">
+      {% for n in plan.frei %}<option value="{{ n }}"{% if n == wunsch %} selected{% endif %}>{{ nf % n }} (frei)</option>{% endfor %}
+    </optgroup>
+    {% endif %}
+    {% if ordner %}
+    <optgroup label="Belegt">
+      {% for o in ordner %}<option value="{{ o.number }}">{{ nf % o.number }} · {{ o.series or 'Ohne Titel' }} · {{ o.track_count }} Tracks</option>{% endfor %}
+    </optgroup>
+    {% endif %}
   </select>
-</div>
+  <div class="teil-inhalt mt-2" id="inhalt-{{ t.index }}"></div>
+</fieldset>
 {% endfor %}
 
-{% if plan.warnungen %}
-<ul class="text-text-muted text-sm mb-4">
-  {% for w in plan.warnungen %}<li class="break-words">{{ w }}</li>{% endfor %}
-</ul>
+<script type="application/json" id="ordner-daten">{{ ordner|tojson }}</script>
 {% endif %}
-
-{{ btn("Import starten", type="button", id="import-start-btn", class="w-full sm:w-auto", attrs={"onclick": "importStarten()"}) }}
-{% endif %}
-{% endcall %}
 </div>
