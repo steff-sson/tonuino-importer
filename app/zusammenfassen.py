@@ -89,6 +89,11 @@ def abbruch_angefordert() -> bool:
     return _abbruch.is_set()
 
 
+def abbruch_zuruecksetzen() -> None:
+    """Vor jedem neuen Lauf aufrufen: der Abbruch gilt nur für den laufenden Auftrag."""
+    _abbruch.clear()
+
+
 def _starte(args: list[str], stdout=subprocess.DEVNULL, stderr=None) -> subprocess.Popen:
     if _abbruch.is_set():
         raise AbbruchFehler("Abbruch angefordert")
@@ -497,6 +502,13 @@ def wiederherstellen(ordner: Path) -> None:
             os.rename(alt, ordner)
     if neu.exists():
         shutil.rmtree(neu)
+    _entferne_leeres_umbau(neu.parent)
+
+
+def _entferne_leeres_umbau(umbau: Path) -> None:
+    """.umbau darf am Ende nicht stehen bleiben (grsync würde ihn mitkopieren)."""
+    if umbau.name == UMBAU_DIR and umbau.is_dir() and not any(umbau.iterdir()):
+        umbau.rmdir()
 
 
 def ist_musik(source_path: str) -> bool:
@@ -617,6 +629,7 @@ def tausche_ordner(
         raise
 
     shutil.rmtree(alt)
+    _entferne_leeres_umbau(neu.parent)
     haken("fertig")
     return ergebnis
 

@@ -1,24 +1,29 @@
 import asyncio
+import json
+import threading
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from ..scanner import scan_source, scan_multiple_sources, collect_mp3s_from_paths, compute_split_chunks, TrackLimitError
-from ..importer import run_import, run_split_import
-from ..overview import get_free_folders
-from ..config import MAX_TRACKS
+from .. import importlauf, importplan
+from .. import zusammenfassen as zf
+from ..importplan import ImportFehler, PlanVeraltetFehler
 from ..render import render
 
 router = APIRouter()
 
-# In-memory task store
+# In-memory task store (ein Prozess, ein Benutzer)
 _tasks: dict[str, dict] = {}
+_import_sperre = threading.Lock()
+_laufender_import: dict[str, str | None] = {"task": None}
 
 BROWSE_ROOT = Path("/volume1/")
 NAV_ROOT = Path("/")
+
+
 def resolve_source(value: str) -> Path:
     """Quellpfad gegen NAV_ROOT auflösen. Relativ = relativ zu NAV_ROOT.
     Pfade, die nach dem Auflösen (inkl. ../ und Symlinks) außerhalb NAV_ROOT liegen, werden abgelehnt."""
@@ -103,169 +108,182 @@ async def browse(request: Request, path: str = "", q: str = ""):
     })
 
 
-class ScanRequest(BaseModel):
-    source: str
+# --- Tasks --------------------------------------------------------------
 
 
-@router.post("/api/scan")
-async def api_scan(request: Request, source: str = Form(...)):
-    """Scan source directory — returns HTML partial."""
-    try:
-        source_path = resolve_source(source)
-        result = await asyncio.to_thread(scan_source, source_path)
-        ctx = {
-            "request": request,
-            "source": str(source_path),
-            "series": result["series"],
-            "total": result["total"],
-            "episodes": result["episodes"],
-            "max_tracks": MAX_TRACKS,
+def _neue_aufgabe() -> str:
+    task_id = uuid.uuid4().hex[:8]
+    _tasks[task_id] = {"status": "running", "progress": None, "result": None, "error": None}
+    return task_id
+
+
+def _fortschritt(task_id: str):
+    def punkt(phase: str, current: int, total: int, text: str = "") -> None:
+        _tasks[task_id]["progress"] = {
+            "phase": phase,
+            "current": current,
+            "total": total,
+            "text": text,
+            "percent": round(current / total * 100, 1) if total else 0,
         }
-
-        if result["total"] > MAX_TRACKS:
-            # Compute split
-            chunks = compute_split_chunks(result["episodes"], result["total"], MAX_TRACKS)
-            free_folders = get_free_folders(len(chunks))
-
-            # Assign folder numbers for preview
-            for i, chunk in enumerate(chunks):
-                if i < len(free_folders):
-                    chunk["folder_number"] = free_folders[i]
-                else:
-                    chunk["folder_number"] = None
-
-            ctx["split_chunks"] = chunks
-            ctx["free_folders"] = free_folders
-            ctx["tracks"] = []  # don't show rename preview for split (would be huge)
-        else:
-            ctx["tracks"] = result["tracks"]
-
-        return render("partials/preview.html", ctx)
-    except Exception as e:
-        return render("partials/preview.html", {
-            "request": request,
-            "error": str(e),
-        })
+    return punkt
 
 
-class ImportRequest(BaseModel):
-    source: str
-    sd_folder: int
-    overwrite: bool = False
-    paths: list[str] | None = None
+def _fehler_text(e: Exception) -> str:
+    if isinstance(e, zf.ZusammenfassenFehler):
+        return str(e)
+    return f"Unerwarteter Fehler: {e}"
 
 
-class SplitImportRequest(BaseModel):
-    source: str
-    overwrite: bool = False
-    paths: list[str] | None = None
-    folder_assignments: dict[str, int] | None = None
-
-
-def _resolve_import_request(req) -> tuple[Path | None, list[str] | None]:
-    """Quelle und Pfadliste eines Import-Requests gegen NAV_ROOT auflösen (absolute Pfade zurück)."""
-    source = resolve_source(req.source) if req.source else None
-    paths = [str(resolve_source(p)) for p in req.paths] if req.paths else None
-    return source, paths
-
-
-class ScanMultipleRequest(BaseModel):
+class PlanRequest(BaseModel):
     paths: list[str]
 
 
-@router.post("/api/scan-multiple")
-async def api_scan_multiple(request: Request, req: ScanMultipleRequest):
-    """Scan multiple source directories — returns HTML partial."""
+@router.post("/api/import/plan")
+async def api_import_plan(req: PlanRequest):
+    """Quelle prüfen (Dauern, Bitraten) und Plan ablegen. Liefert task_id; Ergebnis: plan_id."""
+    if not req.paths:
+        return JSONResponse(status_code=400, content={"error": "Keine Quelle gewählt."})
     try:
-        source_paths = [resolve_source(p) for p in req.paths]
+        quellen = [resolve_source(p) for p in req.paths]
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+    for q in quellen:
+        if not q.is_dir():
+            return JSONResponse(status_code=400, content={"error": f"Kein Ordner: {q}"})
 
-        result = await asyncio.to_thread(scan_multiple_sources, source_paths)
-        ctx = {
-            "request": request,
-            "source": str(source_paths[0].parent) if source_paths else "",
-            "series": result["series"],
-            "total": result["total"],
-            "episodes": result["episodes"],
-            "max_tracks": MAX_TRACKS,
-        }
+    task_id = _neue_aufgabe()
+    punkt = _fortschritt(task_id)
 
-        if result["total"] > MAX_TRACKS:
-            chunks = compute_split_chunks(result["episodes"], result["total"], MAX_TRACKS)
-            free_folders = get_free_folders(len(chunks))
-            for i, chunk in enumerate(chunks):
-                chunk["folder_number"] = free_folders[i] if i < len(free_folders) else None
-            ctx["split_chunks"] = chunks
-            ctx["free_folders"] = free_folders
-            ctx["tracks"] = []
-        else:
-            ctx["tracks"] = result["tracks"]
+    def _lauf():
+        try:
+            eingabe = importplan.pruefe_quellen(quellen, punkt)
+            plan = importplan.baue_plan(eingabe, zusammenfassen=True)
+            importplan.ablegen(plan, eingabe)
+            _tasks[task_id]["result"] = {"plan_id": plan["id"]}
+            _tasks[task_id]["status"] = "complete"
+        except Exception as e:
+            _tasks[task_id]["error"] = _fehler_text(e)
+            _tasks[task_id]["status"] = "error"
 
-        return render("partials/preview.html", ctx)
-    except Exception as e:
+    threading.Thread(target=_lauf, daemon=True).start()
+    return JSONResponse(status_code=202, content={"task_id": task_id})
+
+
+@router.get("/api/import/plan/{plan_id}")
+async def api_import_plan_vorschau(plan_id: str):
+    try:
+        plan = importplan.hole(plan_id)
+    except PlanVeraltetFehler as e:
+        return JSONResponse(status_code=409, content={"error": str(e)})
+    return importplan.plan_vorschau_json(plan)
+
+
+@router.get("/api/import/plan/{plan_id}/vorschau")
+async def api_import_plan_html(request: Request, plan_id: str):
+    """Vorschau als HTML-Teil für die Oberfläche (Layout folgt separat)."""
+    try:
+        plan = importplan.hole(plan_id)
+    except PlanVeraltetFehler as e:
         return render("partials/preview.html", {"request": request, "error": str(e)})
+    return render("partials/preview.html", {"request": request,
+                                            "plan": importplan.plan_vorschau_json(plan)})
+
+
+class OptionenRequest(BaseModel):
+    zusammenfassen: bool
+
+
+@router.post("/api/import/plan/{plan_id}/optionen")
+async def api_import_plan_optionen(plan_id: str, req: OptionenRequest):
+    """Schalter „Kurze Tracks zusammenfassen“. Rechnet den Plan neu, ohne Dekodierung."""
+    try:
+        plan = importplan.neu_mit_optionen(plan_id, req.zusammenfassen)
+    except PlanVeraltetFehler as e:
+        return JSONResponse(status_code=409, content={"error": str(e)})
+    except ImportFehler as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+    return importplan.plan_vorschau_json(plan)
+
+
+class TeilWahl(BaseModel):
+    index: int
+    ordner: int
+    modus: str = "ersetzen"  # "ersetzen" | "anhaengen"
+
+
+class StartRequest(BaseModel):
+    plan_id: str
+    teile: list[TeilWahl]
 
 
 @router.post("/api/import/start")
-async def api_import_start(req: ImportRequest):
+async def api_import_start(req: StartRequest):
+    """Startet den Import. Nur Plan-ID, Teil-Zuordnung. Ein Import gleichzeitig, sonst 409."""
+    auswahl = [t.model_dump() for t in req.teile]
     try:
-        source, paths = _resolve_import_request(req)
-    except ValueError as e:
+        plan, auswahl = importlauf.pruefe_start(req.plan_id, auswahl)
+    except PlanVeraltetFehler as e:
+        return JSONResponse(status_code=409, content={"error": str(e)})
+    except ImportFehler as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+    except zf.ZusammenfassenFehler as e:
         return JSONResponse(status_code=400, content={"error": str(e)})
 
-    task_id = str(uuid.uuid4())[:8]
-    _tasks[task_id] = {"status": "running", "progress": None, "result": None, "error": None}
+    if not _import_sperre.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"error": "Ein Import läuft bereits. Bitte warten."})
 
-    async def progress_cb(current: int, total: int, file: str = ""):
-        _tasks[task_id]["progress"] = {
-            "current": current,
-            "total": total,
-            "file": file,
-            "percent": round(current / total * 100, 1) if total else 0,
-        }
+    task_id = _neue_aufgabe()
+    _laufender_import["task"] = task_id
+    punkt = _fortschritt(task_id)
 
-    async def _run():
+    def _lauf():
         try:
-            if paths:
-                mp3_paths = collect_mp3s_from_paths(paths)
-                if not mp3_paths:
-                    raise ValueError("Keine MP3-Dateien in den ausgewählten Ordnern")
-            else:
-                mp3_paths = None
-
-            result = await run_import(source, req.sd_folder, task_id, progress_cb, req.overwrite, mp3_paths)
-            _tasks[task_id]["status"] = "complete"
+            result = importlauf.fuehre_aus(plan, auswahl, punkt)
             _tasks[task_id]["result"] = result
-        except TrackLimitError as e:
-            _tasks[task_id]["status"] = "error"
-            _tasks[task_id]["error"] = str(e)
+            _tasks[task_id]["status"] = "complete"
         except Exception as e:
+            _tasks[task_id]["error"] = _fehler_text(e)
             _tasks[task_id]["status"] = "error"
-            _tasks[task_id]["error"] = str(e)
+        finally:
+            _laufender_import["task"] = None
+            _import_sperre.release()
 
-    asyncio.create_task(_run())
-    return {"task_id": task_id}
+    threading.Thread(target=_lauf, daemon=True).start()
+    return JSONResponse(status_code=202, content={"task_id": task_id})
+
+
+@router.post("/api/import/abbrechen")
+async def api_import_abbrechen():
+    """Bricht den laufenden Import ab. Zielordner bleiben unverändert."""
+    if _laufender_import["task"] is None:
+        return JSONResponse(status_code=409, content={"error": "Kein Import läuft."})
+    zf.abbrechen()
+    return {"ok": True}
+
+
+@router.get("/api/import/freie-ordner")
+async def api_import_freie_ordner(anzahl: int = 1):
+    frei = importplan.freie_ordner()
+    return {"frei": frei, "vorschlag": importplan.vorschlag_zusammenhaengend(max(1, anzahl), frei)}
 
 
 @router.get("/api/import/progress/{task_id}")
 async def api_import_progress(task_id: str):
-    from starlette.responses import StreamingResponse
-    import asyncio
-    import json
-
     async def event_stream():
         while True:
             task = _tasks.get(task_id)
             if not task:
-                yield f"event: error\ndata: {json.dumps({'message': 'Task nicht gefunden'})}\n\n"
+                yield f"event: error\ndata: {json.dumps({'message': 'Aufgabe nicht gefunden'}, ensure_ascii=False)}\n\n"
                 break
 
             if task["status"] == "running" and task["progress"]:
-                yield f"event: progress\ndata: {json.dumps(task['progress'])}\n\n"
+                yield f"event: progress\ndata: {json.dumps(task['progress'], ensure_ascii=False)}\n\n"
             elif task["status"] == "complete":
-                yield f"event: complete\ndata: {json.dumps(task['result'])}\n\n"
+                yield f"event: complete\ndata: {json.dumps(task['result'], ensure_ascii=False)}\n\n"
                 break
             elif task["status"] == "error":
-                yield f"event: error\ndata: {json.dumps({'message': task['error']})}\n\n"
+                yield f"event: error\ndata: {json.dumps({'message': task['error']}, ensure_ascii=False)}\n\n"
                 break
 
             # Keepalive
@@ -273,83 +291,3 @@ async def api_import_progress(task_id: str):
             await asyncio.sleep(0.5)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
-
-
-@router.post("/api/import/split-start")
-async def api_split_import_start(req: SplitImportRequest):
-    """Start a split import: scan source, compute chunks, assign folders, run."""
-    try:
-        source, paths = _resolve_import_request(req)
-    except ValueError as e:
-        return JSONResponse(status_code=400, content={"error": str(e)})
-
-    task_id = str(uuid.uuid4())[:8]
-    _tasks[task_id] = {"status": "running", "progress": None, "result": None, "error": None}
-
-    async def progress_cb(current: int, total: int, file: str = ""):
-        _tasks[task_id]["progress"] = {
-            "current": current,
-            "total": total,
-            "file": file,
-            "percent": round(current / total * 100, 1) if total else 0,
-        }
-
-    async def _run():
-        try:
-            # Scan + compute split
-            if paths:
-                # Multi-source: collect MP3s AND scan for episode data
-                mp3_paths = collect_mp3s_from_paths(paths)
-                if not mp3_paths:
-                    raise ValueError("Keine MP3-Dateien in den ausgewählten Ordnern")
-                source_paths = [Path(p) for p in paths]
-                scan_result = await asyncio.to_thread(scan_multiple_sources, source_paths)
-            else:
-                mp3_paths = None
-                scan_result = await asyncio.to_thread(scan_source, source)
-
-            if scan_result["total"] == 0:
-                raise ValueError("Keine MP3-Dateien im Quellverzeichnis")
-
-            chunks = compute_split_chunks(
-                scan_result["episodes"], scan_result["total"], MAX_TRACKS
-            )
-            free_folders = get_free_folders(len(chunks))
-
-            if req.folder_assignments:
-                # User hat Ordner manuell gewählt
-                for chunk_idx, chunk in enumerate(chunks):
-                    if str(chunk_idx) in req.folder_assignments:
-                        chunk["folder_number"] = req.folder_assignments[str(chunk_idx)]
-                    else:
-                        chunk["folder_number"] = free_folders[chunk_idx]
-            else:
-                # Fallback: automatisch zuweisen (bestehendes Verhalten)
-                for i, chunk in enumerate(chunks):
-                    chunk["folder_number"] = free_folders[i]
-
-            # Validierung: alle Ordner 1-99, keine Duplikate
-            seen = set()
-            for chunk in chunks:
-                fn = chunk["folder_number"]
-                if fn < 1 or fn > 99:
-                    raise ValueError(f"Ungültige Ordnernummer: {fn}")
-                if fn in seen:
-                    raise ValueError(f"Ordner {fn:02d} mehrfach zugewiesen")
-                seen.add(fn)
-
-            # Run split import
-            result = await run_split_import(
-                source, chunks, task_id, progress_cb, req.overwrite, mp3_paths
-            )
-            _tasks[task_id]["status"] = "complete"
-            _tasks[task_id]["result"] = result
-        except Exception as e:
-            _tasks[task_id]["status"] = "error"
-            _tasks[task_id]["error"] = str(e)
-
-    asyncio.create_task(_run())
-    return {"task_id": task_id}
-
-
-

@@ -54,40 +54,30 @@ def test_resolve_source_rejects_symlink_escape(root, tmp_path_factory):
         import_router.resolve_source("link")
 
 
-def test_scan_relative_path_from_browser_finds_mp3s(client):
-    # Genau der Wert, den selectFolder() aus dem Browser schickt (relativ zu NAV_ROOT)
-    resp = client.post("/api/scan", data={"source": "Quelle/Hoerspiel"})
-    assert resp.status_code == 200
-    assert "Keine MP3-Dateien" not in resp.text
-    assert "3</dd>" in resp.text  # Tracks: 3
+def test_plan_parent_escape_is_400(client):
+    resp = client.post("/api/import/plan", json={"paths": ["../"]})
+    assert resp.status_code == 400
+    assert "außerhalb" in resp.json()["error"]
 
 
-def test_scan_parent_escape_is_rejected(client):
-    resp = client.post("/api/scan", data={"source": "../"})
-    assert resp.status_code == 200
-    assert "außerhalb" in resp.text
-    assert "Serie:" not in resp.text
-
-
-def test_import_start_parent_escape_is_400(client):
-    resp = client.post("/api/import/start", json={"source": "../x", "sd_folder": 1})
+def test_plan_leere_auswahl_ist_400(client):
+    resp = client.post("/api/import/plan", json={"paths": []})
     assert resp.status_code == 400
 
 
-def test_split_start_parent_escape_is_400(client):
-    resp = client.post("/api/import/split-start", json={"source": "../x"})
-    assert resp.status_code == 400
+def test_plan_relative_pfade_liegen_unter_root(root):
+    assert import_router.resolve_source("Quelle/Hoerspiel") == (root / "Quelle" / "Hoerspiel").resolve()
 
 
-def test_resolve_import_request_makes_relative_paths_absolute(root):
-    class Req:
-        source = "Quelle/Hoerspiel"
-        paths = ["Quelle/Hoerspiel"]
+def test_start_mit_unbekanntem_plan_ist_409(client):
+    resp = client.post("/api/import/start", json={"plan_id": "x", "teile": [{"index": 0, "ordner": 1}]})
+    assert resp.status_code == 409
+    assert "Vorschau" in resp.json()["error"]
 
-    source, paths = import_router._resolve_import_request(Req())
-    expected = str((root / "Quelle" / "Hoerspiel").resolve())
-    assert str(source) == expected
-    assert paths == [expected]
+
+def test_alte_endpunkte_sind_weg(client):
+    assert client.post("/api/scan", data={"source": "x"}).status_code == 404
+    assert client.post("/api/import/split-start", json={"source": "x"}).status_code == 404
 
 
 # ---------- HTML-Escaping ----------

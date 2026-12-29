@@ -8,3 +8,5 @@ MAX_TRACKS = 255
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/app/data"))
 # Exakte Origin der öffentlichen Adresse, z. B. https://<your-domain>; ohne Wert wird jede Kopplung abgelehnt
 PUBLIC_ORIGIN = os.environ.get("PUBLIC_ORIGIN", "").strip()
+# Arbeitsverzeichnis des Imports (dekodiertes PCM). Darf kein tmpfs sein; Standard liegt im Datenvolume.
+IMPORT_ARBEIT = Path(os.environ.get("IMPORT_ARBEIT", str(DATA_DIR / "arbeit")))

@@ -1,127 +1,66 @@
 {% from "weitzelnet/_components.html" import card, alert, btn %}
 
-<div id="preview"{% if split_chunks %} data-split="true"{% endif %}>
-{{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-6", attrs={"onclick": "goToPhase1()"}) }}
-
+<div id="preview-inhalt">
 {% call card() %}
 <h2 class="wn-card-title mb-2">Vorschau</h2>
 {% if error %}
 {{ alert(error, variant="error", class="wrap-anywhere") }}
-
-{% elif split_chunks %}
+{% else %}
 <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 mb-4">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 wrap-anywhere text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 wrap-anywhere text-text">{{ episodes|length }}</dd>
+  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ plan.serie }}</dd>
+  <dt class="text-text-muted">Tracks vorher:</dt><dd class="m-0 text-text">{{ plan.gesamt_vorher }}</dd>
+  <dt class="text-text-muted">Tracks nachher:</dt><dd class="m-0 text-text">{% if plan.gesamt_obergrenze %}höchstens {% endif %}{{ plan.gesamt_nachher }}</dd>
+  <dt class="text-text-muted">Neukodierungen:</dt><dd class="m-0 text-text">{{ plan.kodierungen_sicher }}{% if plan.kodierungen_offen %} bis {{ plan.kodierungen_sicher + plan.kodierungen_offen }}{% endif %}</dd>
 </dl>
 
-{% call alert(variant="warning", title="Hörspiel zu groß für einen Ordner") %}
-<p class="wn-alert-text break-words">
-  {{ total }} Tracks überschreiten das Limit von {{ max_tracks }} pro Ordner.
-  Das Hörspiel wird auf {{ split_chunks|length }} Ordner aufgeteilt:
-</p>
-{% endcall %}
+<div class="mb-4">
+  <input type="checkbox" id="zusammenfassen" class="app-check"
+         {% if plan.zusammenfassen %}checked{% endif %}
+         {% if plan.zusammenfassen_gesperrt %}disabled{% endif %}
+         onchange="zusammenfassenGeaendert(this)">
+  <label for="zusammenfassen" class="min-h-11 inline-flex items-center cursor-pointer">
+    Kurze Tracks zusammenfassen (bis 5 min)
+    {% if plan.zusammenfassen_gesperrt %}<span class="text-text-muted">– bei Musik gesperrt</span>{% endif %}
+  </label>
+</div>
 
-{% if free_folders|length < split_chunks|length %}
-{% call alert(variant="error", title="Nicht genügend freie Ordner") %}
-<p class="wn-alert-text">
-  Benötigt: {{ split_chunks|length }}, verfügbar: {{ free_folders|length }}.
-  Lösche nicht benötigte Ordner oder importiere auf einen anderen Datenträger.
-</p>
-{% endcall %}
-{% else %}
-<div class="overflow-x-auto">
+<div class="overflow-x-auto mb-4">
 <table class="wn-table">
   <thead>
-    <tr>
-      <th>Ordner</th>
-      <th class="w-16">Tracks</th>
-      <th>Folgen</th>
-    </tr>
+    <tr><th>Folge</th><th class="w-24">Vorher</th><th class="w-24">Nachher</th></tr>
   </thead>
   <tbody>
-    {% for chunk in split_chunks %}
+  {% for f in plan.folgen %}
     <tr>
-      <td>
-        <select class="wn-select chunk-folder w-auto" data-chunk="{{ loop.index0 }}" aria-label="Zielordner für Teil {{ loop.index }}">
-          {% for f in free_folders %}
-          <option value="{{ f }}" {% if f == chunk.folder_number %}selected{% endif %}>
-            {{ '%02d' % f }}
-          </option>
-          {% endfor %}
-        </select>
-      </td>
-      <td>
-        <div class="font-bold">{{ chunk.track_count }}</div>
-        <div class="text-sm text-text-muted whitespace-nowrap">
-          {{ '%03d' % chunk.track_start }}–{{ '%03d' % chunk.track_end }}
-        </div>
-      </td>
-      <td title="{% for ep in chunk.episodes %}{{ ep.title }}{% if not loop.last %}, {% endif %}{% endfor %}">
-        <div class="line-clamp-3 wrap-anywhere">
-        {% for ep in chunk.episodes[:2] %}
-          {{ ep.title }}{% if not loop.last %}, {% endif %}
-        {% endfor %}
-        {% if chunk.episodes|length > 2 %}
-          <span class="text-text-muted">+{{ chunk.episodes|length - 2 }}</span>
-        {% endif %}
-        </div>
-      </td>
+      <td class="break-words">{{ f.nummer }}. {{ f.title }}</td>
+      <td>{{ f.tracks_vorher }}</td>
+      <td>{% if f.obergrenze %}höchstens {% endif %}{{ f.tracks_nachher }}</td>
     </tr>
-    {% endfor %}
+  {% endfor %}
   </tbody>
 </table>
 </div>
 
-<div id="progress-container-split" class="wn-hidden mt-4">
-  {% include "partials/job_stand.html" %}
-  <div class="bg-surface-light rounded-full h-4 overflow-hidden">
-    <div id="progress-bar-split" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
-  </div>
-  <p id="progress-text-split" class="wn-card-text mt-1 break-words"></p>
+<h3 class="wn-card-title mb-2">Zielordner</h3>
+{% for t in plan.teile %}
+<div class="mb-3 flex flex-wrap items-center gap-2">
+  <span class="text-text break-words">Teil {{ t.index + 1 }}: {{ t.von }}{% if t.bis != t.von %} – {{ t.bis }}{% endif %}
+    ({% if t.obergrenze %}höchstens {% endif %}{{ t.tracks }} Tracks)</span>
+  <select class="teil-ordner" data-index="{{ t.index }}" aria-label="Zielordner für Teil {{ t.index + 1 }}"></select>
+  <select class="teil-modus" data-index="{{ t.index }}" aria-label="Anhängen oder ersetzen">
+    <option value="ersetzen">Ersetzen</option>
+    <option value="anhaengen">Anhängen</option>
+  </select>
 </div>
+{% endfor %}
 
-<div class="flex items-center gap-2 mt-4 mb-3">
-  <label class="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer">
-    <input type="checkbox" id="split-overwrite" name="overwrite" class="app-check">
-  </label>
-  <label for="split-overwrite" class="min-h-11 flex items-center cursor-pointer">
-    Bestehende Ordner überschreiben
-  </label>
-</div>
-
-{{ btn("Auf " ~ split_chunks|length ~ " Ordner aufteilen & importieren", type="button", id="split-import-btn", class="w-full mt-3", attrs={"onclick": "startSplitImport()"}) }}
-
-<p class="wn-card-text mt-2">
-  Belegt danach {{ split_chunks|length }} weitere Ordner.
-  {{ free_folders|length - split_chunks|length }} bleiben frei.
-</p>
+{% if plan.warnungen %}
+<ul class="text-text-muted text-sm mb-4">
+  {% for w in plan.warnungen %}<li class="break-words">{{ w }}</li>{% endfor %}
+</ul>
 {% endif %}
 
-{% elif total == 0 %}
-{% call alert(variant="error", title="Keine MP3-Dateien gefunden") %}
-<p class="wn-alert-text">Der Ordner enthält keine MP3-Dateien. Wähle einen anderen Ordner.</p>
-{% endcall %}
-
-{% else %}
-<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 mb-4">
-  <dt class="text-text-muted">Serie:</dt><dd class="m-0 wrap-anywhere text-text font-semibold">{{ series }}</dd>
-  <dt class="text-text-muted">Tracks:</dt><dd class="m-0 wrap-anywhere text-text">{{ total }}</dd>
-  <dt class="text-text-muted">Folgen:</dt><dd class="m-0 wrap-anywhere text-text">{{ episodes|length }}</dd>
-</dl>
-
-{% if tracks|length > 0 %}
-<p class="wn-card-text mb-2">So werden die Dateien umbenannt:</p>
-<div class="bg-surface-light rounded-lg p-3 font-mono text-sm text-text space-y-1 overflow-x-auto">
-  {% for t in tracks[:3] %}
-  <div class="whitespace-nowrap">{{ t.dest_preview }}</div>
-  {% endfor %}
-  {% if tracks|length > 3 %}
-  <div class="text-text-muted whitespace-nowrap">... ({{ tracks|length - 3 }} weitere)</div>
-  {% endif %}
-</div>
-{% endif %}
+{{ btn("Import starten", type="button", id="import-start-btn", class="w-full sm:w-auto", attrs={"onclick": "importStarten()"}) }}
 {% endif %}
 {% endcall %}
-<div id="import-status" class="wn-hidden wn-card-text mt-2 break-words"></div>
 </div>

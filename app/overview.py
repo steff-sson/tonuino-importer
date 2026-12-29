@@ -38,22 +38,6 @@ def get_populated_folders() -> list[dict]:
     return [f for f in get_sd_folders() if f["track_count"] > 0]
 
 
-def get_free_folders(count: int) -> list[int]:
-    """Return the first `count` free folder numbers (1-99), preferring consecutive ranges.
-
-    Always returns consecutives because we scan 1..99 in order and skip occupied ones.
-    May return fewer than `count` if not enough free folders exist.
-    """
-    occupied = {f["number"] for f in get_sd_folders()}
-    free = []
-    for n in range(1, 100):
-        if n not in occupied:
-            free.append(n)
-            if len(free) == count:
-                return free
-    return free
-
-
 def get_folder_detail(n: int) -> dict:
     """Get detail for a single SD folder: tracks + episodes from .import.json."""
     folder = DEST_DIR / f"{n:02d}"

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ..overview import get_sd_folders, get_folder_detail, clear_folder
+from ..overview import get_populated_folders, get_folder_detail, clear_folder, get_sd_folders
 from ..render import render
 
 router = APIRouter()
@@ -21,7 +21,7 @@ async def sd_detail(request: Request, n: int):
 @router.get("/api/sd/folders")
 async def api_sd_folders():
     """Return all 01-99 folders with occupancy info for dropdown."""
-    existing = get_sd_folders()
+    existing = get_populated_folders()  # leere Ordner (ohne MP3) zählen als frei
     existing_map = {f["number"]: f for f in existing}
     folders = []
     for n in range(1, 100):

@@ -21,6 +21,7 @@ import shutil
 from pathlib import Path
 
 from . import lautheit as lh
+from . import stuecke as stk
 from . import mp3strom as m
 from . import nahtlos as nl
 from . import zusammenfassen as zf
@@ -37,29 +38,7 @@ def _ist_musik(ij: dict) -> bool:
     return zf.ist_musik(str(ij.get("source_path", "")))
 
 
-def _gruppen_stuecke(orig_zahl: int, dauern: list[float], grenzen: list[int], einzeln: bool,
-                     zeitgeschnitten: bool, pcm: Path, arbeit: Path) -> list[dict]:
-    """Stück-Bereiche (start, ende, erstes Original) einer Folge."""
-    if zeitgeschnitten:
-        fp = zf.plane_folge(pcm, grenzen, arbeit)
-        stuecke = []
-        for st in fp.stuecke:
-            k = zf.original_index(st.start, grenzen)
-            stuecke.append({"start": st.start, "ende": st.ende, "orig": k,
-                            "ohne_stille": st.ohne_stille})
-        return stuecke
-    if einzeln:
-        gruppen = [[j] for j in range(orig_zahl)]
-    else:
-        gruppen = zf._gruppen(list(range(1, orig_zahl + 1)), dauern, zf.MAX_SEKUNDEN, True)
-        gruppen = [[j - 1 for j in g] for g in gruppen]
-    stuecke = []
-    for g in gruppen:
-        start = grenzen[g[0] - 1] if g[0] > 0 else 0
-        ende = grenzen[g[-1]]
-        stuecke.append({"start": start, "ende": ende, "orig": g[0], "ohne_stille": None,
-                        "gruppe": g})
-    return stuecke
+_gruppen_stuecke = stk.gruppen_bereiche
 
 
 def plane_neubau(nummer: int, d_pfad: Path, q_pfad: Path, arbeit: Path) -> dict:
@@ -133,14 +112,7 @@ def plane_neubau(nummer: int, d_pfad: Path, q_pfad: Path, arbeit: Path) -> dict:
                 quelle = orig[k]
                 eintrag["quelle"] = quelle.name
                 ana = analysen[a - 1 + k]
-                if not ana.cbr:
-                    eintrag["aktion"] = "kodieren"
-                elif stufen == 0:
-                    eintrag["aktion"] = "kopie"
-                elif stufen < 0 or lh.sicher_anhebbar(lh.spitze_db(quelle), stufen):
-                    eintrag["aktion"] = "gain"
-                else:
-                    eintrag["aktion"] = "kodieren"
+                eintrag["aktion"] = stk.aktion_einzel(ana.cbr, stufen, quelle)
             else:
                 eintrag["aktion"] = "kodieren"
             stuecke.append(eintrag)
@@ -204,29 +176,18 @@ def baue_neubau(ordner: Path, q_pfad: Path, plan: dict, arbeit: Path, *,
         warnungen: list[str] = []
         for f in plan["folgen"]:
             orig = [q_pfad / name for name in f["originale"]]
-            # gain kann auf kodieren zurückfallen (GainUnsicher) und braucht dann die PCM ebenfalls
-            braucht_pcm = any(st["aktion"] in ("kodieren", "gain") for st in f["stuecke"])
             pcm = arbeit / f"{ordner.name}-{f['alt'][0]:03d}.pcm"
             try:
-                if braucht_pcm:
+                if stk.braucht_pcm(f["stuecke"]):
                     fp = nl.decode_folge(orig, pcm, arbeit)
                     if fp.grenzen != f["grenzen"]:
                         raise zf.QuelleGeaendertFehler(
                             f"{ordner.name}: Originale weichen von der Planung ab ({f['title']})")
                     warnungen += fp.warnungen
-                for st in f["stuecke"]:
-                    ziel = neu / st["datei"]
-                    quelle = q_pfad / st["quelle"] if "quelle" in st else None
-                    if st["aktion"] == "kopie":
-                        shutil.copyfile(quelle, ziel)
-                    elif st["aktion"] == "gain":
-                        try:
-                            ziel.write_bytes(lh.gain_bytes(quelle, st["stufen"]))
-                        except m.GainUnsicher:
-                            lh.kodiere_stueck(pcm, st["start"], st["ende"], ziel, st["stufen"])
-                            kodiert += 1
-                    else:
-                        lh.kodiere_stueck(pcm, st["start"], st["ende"], ziel, st["stufen"])
+                for s in f["stuecke"]:
+                    ziel = neu / s["datei"]
+                    quelle = q_pfad / s["quelle"] if "quelle" in s else None
+                    if stk.schreibe_stueck(s, pcm, quelle, ziel):
                         kodiert += 1
             finally:
                 pcm.unlink(missing_ok=True)

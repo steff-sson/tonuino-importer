@@ -60,6 +60,19 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Import-Voraussetzungen im Image: MP3-Kodierer, Limiter mit latency, EBU-R128-Messung, nice
+      - name: Prüfen ffmpeg-Fähigkeiten im Image
+        run: |
+          docker run --rm --entrypoint sh "$SMOKE_IMAGE" -c '
+            set -e
+            ffmpeg -hide_banner -v error -encoders | grep -q libmp3lame
+            ffmpeg -hide_banner -filters | grep -qw ebur128
+            ffmpeg -hide_banner -filters | grep -qw alimiter
+            ffmpeg -hide_banner -h filter=alimiter | grep -q latency
+            nice -n 10 true
+            echo "ffmpeg-Fähigkeiten vorhanden"
+          '
+
       - name: Set up Python for smoke test
         uses: actions/setup-python@v5
         with:

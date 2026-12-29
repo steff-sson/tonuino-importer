@@ -28,7 +28,7 @@
     <span class="hidden sm:inline">Navigiere zum Ordner mit den MP3-Dateien und klicke auf "Vorschau laden →".</span>
     <span class="sm:hidden">Ordner auswählen oder mehrere mit ☑ markieren.</span>
   </p>
-  
+
   <!-- File-Browser -->
   <div id="file-browser"
        hx-get="/browse/source"
@@ -52,49 +52,21 @@
   <!-- Action-Button -->
   {{ btn("Vorschau laden →", type="button", id="select-folder-btn", class="w-full mt-4", spinner="btn-spinner", label_id="btn-text",
          attrs={"onclick": "confirmSelection()", "disabled": true}) }}
+  <p id="scan-status" class="wn-card-text mt-2 wn-hidden"></p>
 </div>
 
-<!-- Phase 2: Import vorbereiten -->
+<!-- Phase 2: Vorschau, Zielordner, Start -->
 <div id="phase-2" class="wn-hidden">
-  <!-- Back button provided by preview partial -->
+  {{ btn("← Andere Quelle wählen", type="button", variant="secondary", class="mb-6", attrs={"onclick": "goToPhase1()"}) }}
 
   <div id="preview"></div>
 
-  <div id="import-form-card" class="wn-hidden wn-card mt-4">
-    <h2 class="wn-card-title mb-3">Importieren</h2>
-    <form id="import-form">
-      <input type="hidden" name="source" id="import-source">
-
-      <div class="mb-4">
-        <p class="wn-card-text mb-2">
-          Jeder Ordner (01–99) entspricht einer NFC-Karte.
-          Wähle einen freien Ordner für dieses Hörspiel.
-        </p>
-        <p class="wn-card-text mb-3">
-          "Frei" = noch keine NFC-Karte programmiert. Bei belegten Ordnern steht dabei, was drin ist.
-        </p>
-        {{ select("SD-Karten-Ordner", "sd_folder", [("1", "Lade Ordner...")], id="sd-folder-select") }}
-      </div>
-
-      <div class="flex items-center gap-2 mt-3 mb-4">
-        <input type="checkbox" id="overwrite-checkbox" name="overwrite" class="app-check">
-        <label for="overwrite-checkbox" class="min-h-11 flex items-center cursor-pointer">
-          Bestehenden Ordner überschreiben (löscht alle vorhandenen Tracks)
-        </label>
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-2">
-        {{ btn("Import starten", type="submit", id="import-btn", class="w-full sm:w-auto") }}
-      </div>
-    </form>
-
-    <div id="progress-container" class="wn-hidden mt-4">
-      {% include "partials/job_stand.html" %}
-      <div class="bg-surface-light rounded-full h-4 overflow-hidden">
-        <div id="progress-bar" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
-      </div>
-      <p id="progress-text" class="wn-card-text mt-1 break-words"></p>
+  <div id="progress-container" class="wn-hidden mt-4">
+    <div class="bg-surface-light rounded-full h-4 overflow-hidden">
+      <div id="progress-bar" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
     </div>
+    <p id="progress-text" class="wn-card-text mt-1 break-words"></p>
+    {{ btn("Abbrechen", type="button", variant="secondary", id="abbrechen-btn", class="mt-3", attrs={"onclick": "importAbbrechen()"}) }}
   </div>
 </div>
 
@@ -112,52 +84,27 @@ function esc(v) {
   return String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
 
-// Icons in htmx-nachgeladenen Fragmenten (Browser, Vorschau, Hinweise) rendern
+// Icons in htmx-nachgeladenen Fragmenten (Browser, Vorschau) rendern
 document.body.addEventListener('htmx:afterSwap', function() {
   if (window.lucide) lucide.createIcons();
 });
 
 let state = {
   selectedPath: null,
-  previewData: null,
-  sdFolder: null
+  planId: null,
+  taskSource: null,
 };
 
-// Multi-select state
+// Mehrfachauswahl im Browser
 window._multiSelectedPaths = new Set();
 
-// State Management
 function setStep(step) {
   document.getElementById('import-flow').dataset.step = step;
-  updateStepIndicator(step);
-}
-
-function updateStepIndicator(step) {
   document.querySelectorAll('.app-step').forEach((el, i) => {
     const num = i + 1;
-    // Erledigte Schritte sind anklickbar, der aktuelle und kommende nicht
     el.dataset.state = num < step ? 'done' : num === step ? 'current' : 'next';
-    el.onclick = num < step ? () => goToStep(num) : null;
-    el.onkeydown = num < step ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToStep(num); } } : null;
-    if (num < step) { el.tabIndex = 0; el.setAttribute('role', 'button'); }
-    else { el.removeAttribute('tabindex'); el.removeAttribute('role'); }
     el.querySelector('.app-step-circle').textContent = num < step ? '✓' : num;
   });
-}
-
-// Genau einen Stand zeigen; null = Stand unbekannt
-function jobStand(container, state) {
-  container.querySelectorAll('[data-job-stand] [data-state]').forEach(function(el) {
-    el.classList.toggle('wn-hidden', el.dataset.state !== state);
-  });
-  // Die Zeile "Importiere: …" darf nur stehen, solange wirklich importiert wird
-  if (state !== 'running') document.getElementById('import-status')?.classList.add('wn-hidden');
-}
-
-// Phase Navigation
-function goToStep(step) {
-  if (step === 1) goToPhase1();
-  else if (step === 2) goToPhase2();
 }
 
 function goToPhase1() {
@@ -165,7 +112,6 @@ function goToPhase1() {
   document.getElementById('phase-1').classList.remove('wn-hidden');
   document.getElementById('phase-2').classList.add('wn-hidden');
   document.getElementById('result').innerHTML = '';
-  // Browser + Selection wieder einblenden
   document.getElementById('file-browser').classList.remove('wn-hidden');
   if (state.selectedPath) {
     document.getElementById('selection-display').classList.remove('wn-hidden');
@@ -175,74 +121,22 @@ function goToPhase1() {
 
 function goToPhase2() {
   setStep(2);
-  // Stand eines beendeten Imports nicht in die nächste Vorschau mitnehmen
-  if (!document.getElementById('import-btn').disabled) document.getElementById('progress-container').classList.add('wn-hidden');
   document.getElementById('phase-1').classList.add('wn-hidden');
   document.getElementById('phase-2').classList.remove('wn-hidden');
 }
 
-// Ladezustand dort zeigen, wo gerade hingeschaut wird
-const SCANNING = '<div class="flex items-center justify-center gap-2 text-text-muted py-4" role="status"><span class="wn-spinner wn-spinner-sm"></span>Scanne...</div>';
-const SCAN_FAILED = '<div class="wn-alert wn-alert-error" role="alert"><div class="wn-alert-body"><p class="wn-alert-text">Der Ordner ließ sich nicht lesen. Versuch es noch einmal.</p></div></div>';
+function fehlerZeigen(text) {
+  document.getElementById('result').innerHTML =
+    '<div class="wn-alert wn-alert-error" role="alert"><div class="wn-alert-body"><p class="wn-alert-text">' +
+    esc(text) + '</p></div></div>';
+}
 
-// Folder Selection
 function selectFolder(path) {
   state.selectedPath = path;
   document.getElementById('selected-path-text').textContent = path;
   document.getElementById('selection-display').classList.remove('wn-hidden');
   document.getElementById('select-folder-btn').disabled = false;
 }
-
-function confirmSelection() {
-  if (!state.selectedPath) return;
-  goToPhase2();
-  document.getElementById('file-browser').classList.add('wn-hidden');
-  document.getElementById('selection-display').classList.add('wn-hidden');
-  document.getElementById('import-source').value = state.selectedPath;
-  document.getElementById('import-form-card').classList.add('wn-hidden');
-  
-  // Show loading state
-  document.getElementById('select-folder-btn').disabled = true;
-  document.getElementById('btn-text').textContent = 'Scanne...';
-  document.getElementById('btn-spinner').classList.remove('wn-hidden');
-  
-  loadFolders(true);
-  
-  // Clear preview before scan
-  const preview = document.getElementById('preview');
-  if (preview) {
-    preview.innerHTML = SCANNING;
-  }
-  
-  htmx.ajax('POST', '/api/scan', {
-    target: '#preview',
-    swap: 'outerHTML',
-    values: {source: state.selectedPath}
-  });
-}
-
-// Show import form only on successful scan
-document.body.addEventListener('htmx:afterRequest', function(evt) {
-  if (evt.detail.pathInfo?.requestPath === '/api/scan') {
-    // Reset loading state
-    const btn = document.getElementById('select-folder-btn');
-    const btnText = document.getElementById('btn-text');
-    const btnSpinner = document.getElementById('btn-spinner');
-    
-    if (btn) btn.disabled = false;
-    if (btnText) btnText.textContent = 'Vorschau laden →';
-    if (btnSpinner) btnSpinner.classList.add('wn-hidden');
-    
-    const resp = evt.detail.xhr.responseText;
-    const isSplit = resp.includes('data-split="true"');
-    if (!evt.detail.successful) document.getElementById('preview').innerHTML = SCAN_FAILED;
-    if (!evt.detail.successful || resp.includes('wn-alert-error') || isSplit) {
-      document.getElementById('import-form-card')?.classList.add('wn-hidden');
-    } else {
-      document.getElementById('import-form-card')?.classList.remove('wn-hidden');
-    }
-  }
-});
 
 function clearSelection() {
   state.selectedPath = null;
@@ -254,21 +148,17 @@ function clearSelection() {
 }
 
 function toggleMultiSelect(cb) {
-  if (cb.checked) {
-    window._multiSelectedPaths.add(cb.value);
-  } else {
-    window._multiSelectedPaths.delete(cb.value);
-  }
+  if (cb.checked) window._multiSelectedPaths.add(cb.value);
+  else window._multiSelectedPaths.delete(cb.value);
   updateMultiSelectUI();
 }
 
 function updateMultiSelectUI() {
-  var count = window._multiSelectedPaths.size;
-  var bar = document.getElementById('multi-select-bar');
-  var singleBtn = document.getElementById('single-select-btn');
-  var countEl = document.getElementById('multi-count');
-  var scanBtn = document.getElementById('scan-selected-btn');
-
+  const count = window._multiSelectedPaths.size;
+  const bar = document.getElementById('multi-select-bar');
+  const singleBtn = document.getElementById('single-select-btn');
+  const countEl = document.getElementById('multi-count');
+  const scanBtn = document.getElementById('scan-selected-btn');
   if (count > 0) {
     if (bar) bar.classList.remove('wn-hidden');
     if (singleBtn) singleBtn.classList.add('wn-hidden');
@@ -280,270 +170,196 @@ function updateMultiSelectUI() {
   }
 }
 
-function scanSelectedFolders() {
-  if (window._multiSelectedPaths.size === 0) return;
-  var paths = Array.from(window._multiSelectedPaths);
-
-  const sourcePath = paths.length === 1 ? paths[0]
-    : paths[0].substring(0, paths[0].lastIndexOf('/'));
-  document.getElementById('import-source').value = sourcePath;
+// Quelle wählen → Plan anlegen (Prüfen mit Fortschritt) → Vorschau laden
+function confirmSelection() {
+  const paths = window._multiSelectedPaths.size > 0
+    ? Array.from(window._multiSelectedPaths)
+    : (state.selectedPath ? [state.selectedPath] : []);
+  if (paths.length === 0) return;
   goToPhase2();
+  document.getElementById('preview').innerHTML = '';
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('select-folder-btn').disabled = true;
   document.getElementById('file-browser').classList.add('wn-hidden');
   document.getElementById('selection-display').classList.add('wn-hidden');
-  document.getElementById('import-form-card').classList.add('wn-hidden');
+  document.getElementById('progress-container').classList.remove('wn-hidden');
+  fortschrittZeigen('Prüfen wird gestartet …', 0);
 
-  document.getElementById('select-folder-btn').disabled = true;
-  document.getElementById('btn-text').textContent = 'Scanne...';
-  document.getElementById('btn-spinner').classList.remove('wn-hidden');
-
-  loadFolders(true);
-
-  var preview = document.getElementById('preview');
-  if (preview) preview.innerHTML = SCANNING;
-
-  fetch('/api/scan-multiple', {
+  fetch('/api/import/plan', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({paths: paths})
+    body: JSON.stringify({paths: paths}),
   })
-  .then(function(r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-  .then(function(html) {
-    document.getElementById('select-folder-btn').disabled = !state.selectedPath;
-    document.getElementById('btn-text').textContent = 'Vorschau laden →';
-    document.getElementById('btn-spinner').classList.add('wn-hidden');
-
-    var previewEl = document.getElementById('preview');
-    if (previewEl) previewEl.outerHTML = html;
-    if (window.lucide) lucide.createIcons();
-
-    var isSplit = html.indexOf('data-split="true"') !== -1;
-    if (html.indexOf('wn-alert-error') !== -1 || isSplit) {
-      var card = document.getElementById('import-form-card');
-      if (card) card.classList.add('wn-hidden');
-    } else {
-      var card = document.getElementById('import-form-card');
-      if (card) card.classList.remove('wn-hidden');
-    }
+  .then(async function(r) {
+    const daten = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
+    return daten.task_id;
   })
-  .catch(function() {
-    document.getElementById('select-folder-btn').disabled = !state.selectedPath;
-    document.getElementById('btn-text').textContent = 'Vorschau laden →';
-    document.getElementById('btn-spinner').classList.add('wn-hidden');
-    var previewEl = document.getElementById('preview');
-    if (previewEl) previewEl.innerHTML = SCAN_FAILED;
+  .then(function(taskId) {
+    return verfolgen(taskId, function(ergebnis) {
+      state.planId = ergebnis.plan_id;
+      return vorschauLaden();
+    });
+  })
+  .catch(function(e) {
+    document.getElementById('progress-container').classList.add('wn-hidden');
+    fehlerZeigen(e.message || String(e));
+    document.getElementById('select-folder-btn').disabled = false;
+  })
+  .finally(function() {
+    document.getElementById('progress-container').classList.add('wn-hidden');
   });
 }
 
-// Knopf wieder freigeben, mit seiner ursprünglichen Beschriftung
-function release(btn) {
-  if (!btn) return;
-  btn.disabled = false;
-  if (btn.dataset.label) btn.textContent = btn.dataset.label;
-}
-
-function startSplitImport() {
-  const source = document.getElementById('import-source').value;
-  if (!source) return;
-
-  const overwrite = document.getElementById('split-overwrite')?.checked || false;
-  const btn = document.getElementById('split-import-btn');
-  btn.disabled = true;
-  btn.dataset.label = btn.textContent;
-  btn.textContent = 'Importiere...';
-
-  // Einsammeln der gewählten Ordner
-  var folderAssignments = {};
-  document.querySelectorAll('.chunk-folder').forEach(function(sel) {
-    folderAssignments[sel.dataset.chunk] = parseInt(sel.value);
-  });
-
-  var body = {
-    source: source,
-    overwrite: overwrite,
-    folder_assignments: folderAssignments
-  };
-  if (window._multiSelectedPaths && window._multiSelectedPaths.size > 0) {
-    body.paths = Array.from(window._multiSelectedPaths);
-  }
-
-  fetch('/api/import/split-start', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(body)
-  })
-  .then(r => r.json())
-  .then(data => {
-    if (data.task_id) startProgress(data.task_id, btn);
-    else release(btn);
-  })
-  .catch(() => release(btn));
-}
-
-// Load SD folder list
-function loadFolders(selectDefault) {
-  fetch('/api/sd/folders')
-    .then(r => r.json())
-    .then(data => {
-      const sel = document.getElementById('sd-folder-select');
-      sel.innerHTML = '';
-      data.folders.forEach(f => {
-        const opt = document.createElement('option');
-        opt.value = f.number;
-        opt.textContent = f.label;
-        sel.appendChild(opt);
-      });
-      if (selectDefault) sel.value = data.default;
+function vorschauLaden() {
+  return fetch('/api/import/plan/' + state.planId + '/vorschau')
+    .then(function(r) { return r.text(); })
+    .then(function(html) {
+      document.getElementById('preview').innerHTML = html;
+      if (window.lucide) lucide.createIcons();
+      return zielordnerFuellen();
     });
 }
 
-// Import form submit
-document.getElementById('import-form')?.addEventListener('submit', function(e) {
-  e.preventDefault();
-  const form = e.target;
-  const source = document.getElementById('import-source').value;
-  const sdFolder = form.querySelector('[name="sd_folder"]').value;
-  const btn = document.getElementById('import-btn');
-  btn.disabled = true;
+// Zielordner-Auswahl: alle 1–99, belegte mit Inhalt; Vorschlag aus dem Plan
+function zielordnerFuellen() {
+  return Promise.all([
+    fetch('/api/sd/folders').then(r => r.json()),
+    fetch('/api/import/plan/' + state.planId).then(r => r.json()),
+  ]).then(function([sd, plan]) {
+    const belegt = {};
+    sd.folders.forEach(f => { if (f.occupied) belegt[f.number] = f.label; });
+    document.querySelectorAll('select.teil-ordner').forEach(function(sel) {
+      const idx = Number(sel.dataset.index);
+      const vorschlag = plan.vorschlag[idx] || plan.frei[idx] || 1;
+      sel.innerHTML = '';
+      for (let n = 1; n <= 99; n++) {
+        const o = document.createElement('option');
+        o.value = n;
+        o.textContent = belegt[n] ? belegt[n] : (String(n).padStart(2, '0') + ' (frei)');
+        sel.appendChild(o);
+      }
+      sel.value = vorschlag;
+      sel.onchange = () => modusAktualisieren(sel);
+      modusAktualisieren(sel);
+    });
+  });
+}
 
-  var body = {
-    source: source,
-    sd_folder: parseInt(sdFolder),
-    overwrite: document.getElementById('overwrite-checkbox').checked
-  };
-  if (window._multiSelectedPaths && window._multiSelectedPaths.size > 0) {
-    body.paths = Array.from(window._multiSelectedPaths);
-  }
+// Anhängen nur bei belegten Ordnern anbieten
+function modusAktualisieren(ordnerSel) {
+  const idx = ordnerSel.dataset.index;
+  const modus = document.querySelector('select.teil-modus[data-index="' + idx + '"]');
+  if (!modus) return;
+  const belegt = ordnerSel.options[ordnerSel.selectedIndex].textContent.indexOf('(frei)') === -1;
+  modus.querySelector('option[value="anhaengen"]').disabled = !belegt;
+  if (!belegt) modus.value = 'ersetzen';
+}
 
+// Schalter „Kurze Tracks zusammenfassen“: Plan neu rechnen, Vorschau neu laden
+function zusammenfassenGeaendert(cb) {
+  fetch('/api/import/plan/' + state.planId + '/optionen', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({zusammenfassen: cb.checked}),
+  })
+  .then(async function(r) {
+    const daten = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
+    return vorschauLaden();
+  })
+  .catch(function(e) { fehlerZeigen(e.message || String(e)); });
+}
+
+function teilWahl() {
+  return Array.from(document.querySelectorAll('select.teil-ordner')).map(function(sel) {
+    const idx = Number(sel.dataset.index);
+    const modus = document.querySelector('select.teil-modus[data-index="' + sel.dataset.index + '"]');
+    return {index: idx, ordner: Number(sel.value), modus: modus ? modus.value : 'ersetzen'};
+  });
+}
+
+// Start: nur Plan-ID und Zielordner je Teil
+function importStarten() {
+  const btn = document.getElementById('import-start-btn');
+  if (btn) btn.disabled = true;
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('progress-container').classList.remove('wn-hidden');
+  fortschrittZeigen('Import wird gestartet …', 0);
   fetch('/api/import/start', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(body)
+    body: JSON.stringify({plan_id: state.planId, teile: teilWahl()}),
   })
-  .then(r => r.json())
-  .then(data => {
-    if (data.task_id) startProgress(data.task_id, btn);
+  .then(async function(r) {
+    const daten = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
+    return verfolgen(daten.task_id, function(ergebnis) {
+      document.getElementById('preview').innerHTML = '';
+      document.getElementById('result').innerHTML = ergebnisText(ergebnis);
+    });
   })
-  .catch(() => { btn.disabled = false; });
-});
-
-
-
-function startProgress(taskId, btn) {
-  // Aufteilen hat eine eigene Anzeige in preview.html; die Karte mit der anderen ist dann ausgeblendet
-  var suffix = btn && btn.id === 'split-import-btn' ? '-split' : '';
-  var container = document.getElementById('progress-container' + suffix);
-  var bar = document.getElementById('progress-bar' + suffix);
-  var text = document.getElementById('progress-text' + suffix);
-
-  container.classList.remove('wn-hidden');
-  jobStand(container, 'running');
-  text.textContent = '';
-  // Reset progress bar color (in case previous run ended in error)
-  bar.classList.remove('bg-error');
-  bar.classList.add('bg-accent');
-  bar.style.width = '0%';
-  const source = new EventSource('/api/import/progress/' + taskId);
-  source.addEventListener('progress', function(e) {
-    const d = JSON.parse(e.data);
-    jobStand(container, 'running');
-    bar.style.width = d.percent + '%';
-    text.textContent = d.file + ' (' + d.current + '/' + d.total + ')';
-    var statusEl = document.getElementById('import-status');
-    if (statusEl) {
-      statusEl.classList.remove('wn-hidden');
-      statusEl.textContent = 'Importiere: ' + d.file + ' (' + d.current + '/' + d.total + ')';
-    }
+  .catch(function(e) {
+    fehlerZeigen(e.message || String(e));
+    if (btn) btn.disabled = false;
+  })
+  .finally(function() {
+    document.getElementById('progress-container').classList.add('wn-hidden');
   });
-  source.addEventListener('complete', function(e) {
-    const d = JSON.parse(e.data);
-    jobStand(container, 'complete');
-    bar.style.width = '100%';
-    text.textContent = 'Abgeschlossen!';
-    source.close();
-    release(btn);
+}
 
-    let html = '<div class="wn-alert wn-alert-success mt-4"><i data-lucide="circle-check" class="wn-icon-sm"></i><div class="wn-alert-body">';
-    html += '<p class="wn-alert-title">Fertig</p>';
+function importAbbrechen() {
+  fetch('/api/import/abbrechen', {method: 'POST'})
+    .then(async function(r) {
+      const daten = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(daten.error || ('Fehler ' + r.status));
+    })
+    .catch(function(e) { fehlerZeigen(e.message || String(e)); });
+}
 
-    if (d.folders) {
-      // Multi-folder result
-      html += '<p class="wn-alert-text">' + d.total_tracks + ' Tracks auf ' + d.folders.length + ' Ordner verteilt.</p>';
-      html += '<div class="overflow-x-auto mt-3"><table class="wn-table"><thead><tr><th>Ordner</th><th>Tracks</th><th>Folgen</th></tr></thead><tbody>';
-      d.folders.forEach(f => {
-        html += '<tr>';
-        html += '<td><a href="/sd/' + f.folder_number + '" class="inline-flex items-center min-w-11 min-h-11 text-orange no-underline hover:underline focus-visible:-outline-offset-3">' + String(f.folder_number).padStart(2, '0') + '</a></td>';
-        html += '<td>' + f.track_count + '</td>';
-        html += '<td class="wrap-anywhere">' + (f.episodes ? f.episodes.map(ep => esc(ep.title)).join(', ') : '—') + '</td>';
-        html += '</tr>';
-      });
-      html += '</tbody></table></div>';
-    } else if (d.total_tracks) {
-      // Single-folder result (existing logic)
-      html += '<p class="wn-alert-text">' + d.total_tracks + ' Tracks in Ordner ' + esc(d.sd_folder) + '</p>';
-    } else if (d.message) {
-      html += '<p class="wn-alert-text">' + esc(d.message) + '</p>';
-    }
+function ergebnisText(ergebnis) {
+  const zeilen = (ergebnis.teile || []).map(function(t) {
+    const art = t.modus === 'anhaengen' ? 'angehängt' : 'ersetzt';
+    return '<li>Ordner ' + String(t.ordner).padStart(2, '0') + ': ' + t.tracks_nachher +
+           ' Tracks (' + art + ', ' + t.neu + ' neu, ' + t.kodiert + ' neu kodiert)</li>';
+  }).join('');
+  return '<div class="wn-alert wn-alert-success" role="status"><div class="wn-alert-body">' +
+         '<p class="wn-alert-text">Import fertig.</p><ul>' + zeilen + '</ul></div></div>' +
+         '<button type="button" onclick="resetAll()" class="wn-btn wn-btn-secondary mt-3">← Neues Hörspiel importieren</button>';
+}
 
-    // Episode table (single-folder only — multi-folder has its own table above)
-    if (!d.folders && d.episodes && d.episodes.length) {
-      html += '<p class="wn-alert-text mt-2 mb-1">Track-Nummern für deine NFC-Karten:</p>';
-      html += '<div class="overflow-x-auto mt-2"><table class="wn-table"><thead><tr><th>Folge</th><th>Track-Nr. (erster–letzter)</th></tr></thead><tbody>';
-      d.episodes.forEach(ep => {
-        html += '<tr><td class="wrap-anywhere">' + esc(ep.title) + '</td><td>' + String(ep.track_start).padStart(3,'0') + '-' + String(ep.track_end).padStart(3,'0') + '</td></tr>';
-      });
-      html += '</tbody></table></div>';
-    }
+function fortschrittZeigen(text, prozent) {
+  document.getElementById('progress-text').textContent = text;
+  document.getElementById('progress-bar').style.width = prozent + '%';
+}
 
-    // Link to SD folder (single-folder only)
-    if (d.sd_folder) {
-      html += '<p class="mt-2"><a href="/sd/' + d.sd_folder + '" class="inline-flex items-center min-h-11 text-orange">→ SD-Ordner ansehen</a></p>';
-    }
-
-    html += '<button type="button" onclick="resetAll()" class="wn-btn wn-btn-secondary mt-3">← Neues Hörspiel importieren</button>';
-    html += '</div></div>';
-    document.getElementById('result').innerHTML = html;
-    if (window.lucide) lucide.createIcons();
-  });
-  source.addEventListener('error', function(e) {
-    if (!e.data) {
-      // Verbindungsfehler des Browsers, keine Meldung der App: nichts behaupten
-      jobStand(container, null);
-      text.textContent = 'Verbindung unterbrochen, Stand unbekannt.';
-      if (source.readyState === EventSource.CLOSED) release(btn);
-      return;
-    }
-    const d = JSON.parse(e.data);
-    jobStand(container, 'error');
-    text.textContent = 'Fehler: ' + d.message;
-    bar.classList.remove('bg-accent');
-    bar.classList.add('bg-error');
-    source.close();
-    release(btn);
+// SSE-Fortschritt; ruft onFertig(ergebnis) bei complete, zeigt Fehler bei error
+function verfolgen(taskId, onFertig) {
+  return new Promise(function(resolve, reject) {
+    const es = new EventSource('/api/import/progress/' + taskId);
+    es.addEventListener('progress', function(e) {
+      const p = JSON.parse(e.data);
+      const text = p.phase + ' ' + p.current + ' von ' + p.total + (p.text ? ': ' + p.text : '');
+      fortschrittZeigen(text, p.percent || 0);
+    });
+    es.addEventListener('complete', function(e) {
+      es.close();
+      Promise.resolve(onFertig(JSON.parse(e.data))).then(resolve, reject);
+    });
+    es.addEventListener('error', function(e) {
+      es.close();
+      let msg = 'Verbindung unterbrochen.';
+      if (e.data) { try { msg = JSON.parse(e.data).message; } catch (_) {} }
+      reject(new Error(msg));
+    });
   });
 }
 
 function resetAll() {
-  state = {selectedPath: null, previewData: null, sdFolder: null};
+  state = {selectedPath: null, planId: null, taskSource: null};
   window._multiSelectedPaths = new Set();
-  updateMultiSelectUI();
-  document.getElementById('overwrite-checkbox').checked = false;
-  const splitOverwrite = document.getElementById('split-overwrite');
-  if (splitOverwrite) splitOverwrite.checked = false;
-  goToPhase1();
   clearSelection();
-  document.getElementById('preview').innerHTML = '';
-  document.getElementById('result').innerHTML = '';
-  document.getElementById('import-source').value = '';
-  // Reset progress bar color
-  ['progress-bar', 'progress-bar-split'].forEach(function(id) {
-    var bar = document.getElementById(id);
-    if (bar) {
-      bar.classList.remove('bg-error');
-      bar.classList.add('bg-accent');
-      bar.style.width = '0%';
-    }
-  });
-  document.getElementById('progress-container').classList.add('wn-hidden');
+  goToPhase1();
 }
 </script>
 {% endblock %}

@@ -15,14 +15,16 @@ app/
 ├── main.py          # FastAPI App + Router
 ├── config.py        # SOURCE_DIR, DEST_DIR, MAX_TRACKS
 ├── scanner.py       # Quell-Ordner scannen (natsort)
-├── importer.py      # Tracks kopieren + umbenennen
+├── importplan.py    # Import-Vorschau: Quelle prüfen (Dauern), Plan mit ID, Teile, Obergrenzen
+├── importlauf.py    # Import ausführen: Verbinden, Lautstärke, Schreiben über tausche_ordner
+├── stuecke.py       # Stück-Regeln für Neubau und Import (gemeinsam)
 ├── overview.py      # SD-Ordner-Details aus Dateisystem
 ├── kopplung.py      # Kopplungscode der TonUINO-App: Hash in DATA_DIR, Prüfung, Origin
 ├── karten.py        # Liste für die App (GET /api/karten), Prüfung der .import.json
 ├── render.py        # Jinja2 Helper
 └── routers/
     ├── dashboard.py # GET / — Dashboard + SD-Übersicht + Tabellen-Daten
-    ├── import_.py   # GET /import, POST /api/scan, POST /api/import/start
+    ├── import_.py   # GET /import, POST /api/import/plan, POST /api/import/start
     ├── sd.py        # GET /sd, GET /sd/{n}
     ├── karten.py    # GET /api/karten (Bearer-Code, ohne Authelia)
     └── koppeln.py   # GET /koppeln, POST /koppeln/code, POST /koppeln/aufheben
@@ -33,11 +35,13 @@ static/              # CSS (Tailwind Output)
 ## Wichtige Pfade
 
 - `/browse/{path}` — File-Browser (HTMX lazy-load)
-- `/api/scan` — Quelle scannen (POST, source als Form-Daten)
-- `/api/scan-multiple` — Mehrere Quell-Ordner scannen (POST, JSON: `{paths: [...]}`)
-- `/api/import/start` — Import starten (POST, JSON)
-- `/api/import/split-start` — Split-Import starten (POST, JSON)
-- `/api/import/progress/{id}` — SSE-Fortschritt
+- `/api/import/plan` — Quelle prüfen (POST, JSON `{paths: [...]}`), Task-ID; Ergebnis `plan_id`
+- `/api/import/plan/{id}` — Vorschau als JSON, `/api/import/plan/{id}/vorschau` als HTML
+- `/api/import/plan/{id}/optionen` — Schalter „Zusammenfassen“ (POST, JSON `{zusammenfassen}`)
+- `/api/import/start` — Start (POST, JSON `{plan_id, teile: [{index, ordner, modus}]}`), 409 bei zweitem Start oder geänderter Quelle
+- `/api/import/abbrechen` — laufenden Import abbrechen (POST)
+- `/api/import/freie-ordner` — freie Ordner und zusammenhängender Vorschlag (GET)
+- `/api/import/progress/{id}` — SSE-Fortschritt (Phasen Prüfen, Verbinden, Lautstärke messen, Schreiben)
 - `/api/sd/folders` — Alle 99 Ordner mit Belegungsstatus (GET)
 - `/api/sd/{n}/clear` — Ordner-Inhalt löschen (POST)
 - `/sd` — SD-Ordner-Übersicht (01-99)
@@ -47,8 +51,7 @@ static/              # CSS (Tailwind Output)
 
 ## Neue Funktionen
 
-- **scanner.py:** `find_mp3s`, `_scan_single`, `_scan_with_subdirs`, `_scan_flat`, `_get_visible_subdirs`, `scan_multiple_sources`, `collect_mp3s_from_paths`, `compute_split_chunks`
-- **importer.py:** `run_split_import`, `_group_mp3s_by_parent`
+- **scanner.py:** `find_mp3s`, `_scan_single`, `_scan_with_subdirs`, `_scan_flat`, `_get_visible_subdirs` (natsort), `scan_source`, `scan_multiple_sources`
 - **overview.py:** `get_populated_folders`, `get_free_folders`, `get_stats`, `clear_folder`
 - **Entfernt:** `_normalize_episode`, `_extract_episode_title` — ersetzt durch Dateisystem-basierte Logik
 
