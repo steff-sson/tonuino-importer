@@ -66,6 +66,7 @@ def _saubere_umgebung(tmp_path, monkeypatch):
     dest.mkdir()
     monkeypatch.setattr(config, "DEST_DIR", dest)
     monkeypatch.setattr(config, "IMPORT_ARBEIT", tmp_path / "arbeit")
+    monkeypatch.setattr(il, "_mount_typ", lambda p: "ext4")  # /tmp ist oft ein RAM-Laufwerk
     ip._plaene.clear()
     yield dest
     zf.abbruch_zuruecksetzen()
