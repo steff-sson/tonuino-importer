@@ -72,12 +72,12 @@ def test_leere_ordner_zaehlen_als_frei(dest):
     assert "1 Ordner belegt, 98 frei" in html
 
 
-def test_uebersicht_zeigt_reihe_als_eine_zeile(dest):
+def test_uebersicht_zeigt_jeden_ordner_als_eigene_zeile(dest):
     for n in range(16, 22):
         ordner(dest, n, "TKKG Junior")
     html = TestClient(app).get("/").text
-    assert "16–21" in html and "6 Ordner" in html
-    assert 'href="/sd/21"' in html
+    assert "16–21" not in html
+    assert all(html.count(f'<a href="/sd/{n}"') == 1 for n in range(16, 22))
 
 
 def test_ordnerseite_warnt_beim_leeren_eines_teils(dest):

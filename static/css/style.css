@@ -142,11 +142,5 @@ html { scroll-padding-top: calc(var(--wn-header-height) + 1rem); scroll-padding-
 .app-folgen { list-style: none; margin: 0 0 calc(var(--spacing) * 2); padding: 0; }
 .app-folgen li { display: flex; gap: calc(var(--spacing) * 3); }
 
-/* Nummer und Summe einer Reihe auf Höhe der Aufklapp-Zeile */
-.app-reihe-nr { display: inline-block; padding-top: calc(var(--spacing) * 2.5); }
-
-.app-reihe-liste { list-style: none; margin: 0; padding: 0; }
-.app-reihe-liste li { padding: var(--spacing) 0; border-top: 1px solid var(--color-border); }
-
 /* Nur per Skript angesprungene Überschriften: kein Rahmen um Text, der nichts tut */
 h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none; }

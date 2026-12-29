@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request
 
-from ..overview import get_populated_folders, get_stats, gruppiere_reihen
+from ..overview import get_populated_folders, get_stats
 from ..render import render
 
 router = APIRouter()
@@ -15,6 +15,5 @@ async def dashboard(request: Request):
         "request": request,
         "stats": stats,
         "folders": folders,
-        "zeilen": gruppiere_reihen(folders),
         "total_empty": total_empty,
     })
