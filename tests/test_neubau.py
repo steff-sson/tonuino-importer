@@ -411,3 +411,16 @@ def test_limiter_verschiebt_den_ton_nicht(tmp_path):
         a = pcm_von(ziel)
         lagen.append(next(i for i in range(0, len(a), 2) if abs(a[i]) > 1000) // 2)
     assert abs(lagen[0] - lagen[1]) < 44  # unter 1 ms
+
+
+@braucht_ffmpeg
+def test_loch_in_sehr_leiser_folge_wird_erkannt(tmp_path):
+    rate = 44100
+    leise = 32768 * 10 ** (-40 / 20)  # Ton unter TON_DB, wird später um 20 dB angehoben
+    links, rechts = _sinus(3 * rate, 0, leise), _sinus(3 * rate, 3 * rate, leise)
+    loch = [(0.0, 0.0)] * (rate * 20 // 1000)
+    pcm = tmp_path / "leise.pcm"
+    _ton_pcm(pcm, links + loch + rechts)
+    gesamt = 6 * rate + len(loch)
+    assert nl._suche_loch(pcm, len(links), gesamt) is None
+    assert nl._suche_loch(pcm, len(links), gesamt, nl._absenkung(pcm)) is not None

@@ -18,6 +18,7 @@ from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import lautheit as lh
 from . import mp3strom as m
 from . import zusammenfassen as zf
 
@@ -29,6 +30,8 @@ FLANKE = 88  # 2 ms Ein-/Ausschwingflanke, wird mit entfernt
 QUIET_DB = -50.0  # ruhig: 1-ms-Block unter -50 dBFS
 TON_DB = -35.0  # deutlicher Ton: 1-ms-Block über -35 dBFS
 DIGITAL_DB = -75.0  # Schnittloch enthält digitale Stille, Sprechpausen haben Grundrauschen
+LEISE_LUFS = -30.0  # darunter wandern QUIET_DB und TON_DB mit der Lautheit nach unten
+LEISE_MAX_DB = 20.0  # höchstens so weit; QUIET_DB bleibt damit über DIGITAL_DB
 LOCH_MAX_MS = 80  # Obergrenze: Encoder-Delay + 1–2 verlorene Frames (siehe Messung)
 TON_NACHBAR_MS = 100  # Ton muss unmittelbar davor und danach liegen
 
@@ -104,7 +107,15 @@ class Befund:
     min_db: float = -120.0  # leisester 1-ms-Block im ruhigen Bereich
 
 
-def _naht_befund(pcm: Path, s: int, gesamt: int) -> Befund | None:
+def _absenkung(pcm: Path) -> float:
+    """dB, um die die Schwellen für sehr leise Folgen sinken (sie werden später angehoben)."""
+    lufs, _tp = lh.messe(pcm)
+    if not -70 < lufs < LEISE_LUFS:
+        return 0.0
+    return min(LEISE_MAX_DB, lh.ZIEL_LUFS - lufs)
+
+
+def _naht_befund(pcm: Path, s: int, gesamt: int, absenkung: float = 0.0) -> Befund | None:
     """Ruhiger Bereich, der die Naht s berührt. None, wenn keiner da ist oder das Fenster endet."""
     fenster = FENSTER_BLOECKE * BLOCK
     lo, hi = s - fenster, s + fenster
@@ -122,7 +133,7 @@ def _naht_befund(pcm: Path, s: int, gesamt: int) -> Befund | None:
         ms = sum(x * x for x in seg) / len(seg)
         db.append(10 * math.log10(ms / 32768.0 ** 2 + 1e-12))
     mitte = (s - lo) // BLOCK  # Blockgrenze an der Naht
-    ruhig = [d < QUIET_DB for d in db]
+    ruhig = [d < QUIET_DB - absenkung for d in db]
     if not (ruhig[mitte - 1] or ruhig[mitte]):
         return None
     k = mitte if ruhig[mitte] else mitte - 1
@@ -137,17 +148,18 @@ def _naht_befund(pcm: Path, s: int, gesamt: int) -> Befund | None:
     vor = max(db[l - TON_NACHBAR_MS:l])
     nach = max(db[r + 1:r + 1 + TON_NACHBAR_MS])
     return Befund(a=lo + l * BLOCK, b=lo + (r + 1) * BLOCK, laenge_ms=r - l + 1,
-                  ton_vor=vor > TON_DB, ton_nach=nach > TON_DB,
+                  ton_vor=vor > TON_DB - absenkung,
+                  ton_nach=nach > TON_DB - absenkung,
                   min_db=min(db[l:r + 1]))
 
 
-def _suche_loch(pcm: Path, s: int, gesamt: int) -> tuple[int, int] | None:
+def _suche_loch(pcm: Path, s: int, gesamt: int, absenkung: float = 0.0) -> tuple[int, int] | None:
     """Eingriff nur bei Loch: direkt an der Naht, höchstens LOCH_MAX_MS, digitale Stille darin,
     Ton davor UND danach.
 
     Liefert (a, b) des ruhigen Bereichs in Frames. Ruhige Stellen und Sprechpausen bleiben.
     """
-    befund = _naht_befund(pcm, s, gesamt)
+    befund = _naht_befund(pcm, s, gesamt, absenkung)
     if befund is None or befund.laenge_ms > LOCH_MAX_MS:
         return None
     if not (befund.ton_vor and befund.ton_nach) or befund.min_db > DIGITAL_DB:
@@ -229,8 +241,9 @@ def decode_folge(originale: list[Path], ziel: Path, arbeit: Path) -> FolgePcm:
 
     # Nähte prüfen. Reparaturen: (ra, rb) = Bereich, der durch die Überblendung ersetzt wird
     reps: list[tuple[int, int, int]] = []
+    absenkung = _absenkung(roh) if len(ends) > 1 else 0.0
     for k in range(1, len(ends)):
-        loch = _suche_loch(roh, ends[k - 1], gesamt)
+        loch = _suche_loch(roh, ends[k - 1], gesamt, absenkung)
         if loch is None:
             continue
         a, b = loch
