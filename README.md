@@ -11,12 +11,13 @@ Web-App zum Importieren von Hörspielen für die TonUINO NFC-Musikbox.
 
 ## MVP-Scope
 
-- 2-Phasen-Flow: Quelle wählen → Import vorbereiten
-- Scan & Import von Hörspielen mit Umbenennung
-- SSE-Progress (Live-Statusanzeige)
-- Von-Bis-Anzeige (aus `.import.json`)
-- ≤255 Track-Limit
-- File-Browser mit Breadcrumb + List-View
+- Quelle wählen → Vorschau → Import mit Fortschritt
+- Kurze Tracks zu Stücken bis 5 Minuten zusammenfassen (abschaltbar), alte Schnittlöcher entfernen
+- Gleiche Lautstärke (−18 LUFS), feste Bitrate
+- Von-Bis-Anzeige (aus `.import.json`), höchstens 255 Tracks je Ordner, sonst Aufteilung
+- File-Browser mit Mehrfachauswahl
+
+`ffmpeg` mit `libmp3lame` ist nötig (im Image enthalten). Zwischendateien liegen in `IMPORT_ARBEIT` (Standard `DATA_DIR/arbeit`, mehrere GB, kein tmpfs).
 
 ## Starten
 
@@ -42,6 +43,8 @@ Nach dem Import liegt das Ergebnis in `./tonuino/sd-card-complete/` (Ordner `01`
 - Aktivieren: Preserve time (`-t`), Delete on destination (`--delete`), Transfer whole file (`-W`), Partial transfers (`--partial`)
 - Other options: `--size-only --info=progress2`
 - Deaktivieren: Kompression (`-z`), Checksum (`-c`), Permissions/Owner (SD = FAT32)
+
+**Achtung bei `--size-only`:** Der Lautstärkeangleich ändert Dateien, ohne ihre Größe zu ändern. Wird ein Ordner mit gleichen Dateinamen neu importiert, den Ordner auf der SD-Karte vorher löschen, sonst bleibt dort die alte Fassung.
 
 MP3s sind bereits komprimiert – `-z` kostet nur CPU. Erster Lauf kopiert alles, Folge-Läufe nur Delta.
 

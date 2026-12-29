@@ -9,6 +9,7 @@ services:
       - SOURCE_DIR=/source
       - DEST_DIR=/app/sd-card-complete
       - DATA_DIR=/app/data
+      # - IMPORT_ARBEIT=/arbeit  # Zwischendateien, Standard: DATA_DIR/arbeit
       - PUBLIC_ORIGIN=https://<your-domain>
     volumes:
       - /srv/nfs/hoerspiele:/source:ro

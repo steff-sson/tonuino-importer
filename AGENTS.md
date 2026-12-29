@@ -17,6 +17,11 @@ app/
 ├── scanner.py       # Quell-Ordner scannen (natsort)
 ├── importplan.py    # Import-Vorschau: Quelle prüfen (Dauern), Plan mit ID, Teile, Obergrenzen
 ├── importlauf.py    # Import ausführen: Verbinden, Lautstärke, Schreiben über tausche_ordner
+├── zusammenfassen.py # Analyse, Gruppen, Schnittplan, sicherer Ordnertausch
+├── nahtlos.py       # Folge lückenlos dekodieren, Schnittlöcher entfernen
+├── mp3strom.py      # MP3-Frames lesen, global_gain ändern
+├── lautheit.py      # LUFS messen, kodieren mit Limiter
+├── neubau.py        # Bestandsumbau (nur scripts/bestand_umbauen.py)
 ├── stuecke.py       # Stück-Regeln für Neubau und Import (gemeinsam)
 ├── overview.py      # SD-Ordner-Details aus Dateisystem
 ├── kopplung.py      # Kopplungscode der TonUINO-App: Hash in DATA_DIR, Prüfung, Origin
@@ -59,10 +64,13 @@ static/              # CSS (Tailwind Output)
 
 - **Dateisystem-basierte Episoden-Erkennung:** Unterordner = Episoden (mit von‑bis), flache Ordner = ein Block (kein von‑bis). Kein Regex.
 - **Multi-Source-Auswahl:** Checkboxen im File-Browser → mehrere Ordner als eine Quelle importieren
-- **Auto-Split:** Quelle mit >255 Tracks automatisch auf mehrere Ordner verteilen (Episoden-Grenzen respektiert)
-- **Split-Ordnerwahl:** User wählt Zielordner pro Chunk via Dropdown (statt Auto-Zuweisung)
+- **Auto-Split:** Quelle mit >255 Tracks (nach dem Zusammenfassen) automatisch auf mehrere Ordner verteilen (Episoden-Grenzen respektiert)
+- **Split-Ordnerwahl:** User wählt Zielordner pro Chunk via Dropdown (freie Ordner hintereinander sind vorgeschlagen)
 - **Ordner leeren:** Button in SD-Detailansicht zum Löschen aller Tracks eines Ordners
-- **Overwrite:** Checkbox "Bestehenden Ordner überschreiben" löscht alte Tracks vor Import
+- **Belegter Zielordner:** Inhalt wird gezeigt, Wahl „Anhängen“ oder „Ersetzen“. Der alte Ordner bleibt, bis der neue fertig ist
+- **Zusammenfassen:** kurze Tracks zu Stücken bis 300 s, nie über Folgengrenzen; Schalter in der Vorschau, bei Quelle „Musik“ gesperrt. Stur nach Zeit zerschnittene Folgen werden an leisen Stellen neu geschnitten
+- **Nähte:** Schnittlöcher (digitale Stille bis 80 ms, Ton davor und danach) werden entfernt, echte Pausen bleiben (`nahtlos.py`)
+- **Lautheit:** immer −18 LUFS je Folge bzw. Album, möglichst verlustfrei über `global_gain` (`lautheit.py`, `mp3strom.py`); VBR wird zu CBR 192k
 - **Mobile-First:** Responsive Tabellen mit `overflow-x-auto`, `line-clamp-3`, 44px Touch-Targets
 
 ## Coding-Konventionen
@@ -74,8 +82,7 @@ static/              # CSS (Tailwind Output)
 
 ## Scripts
 
-- `scripts/cleanup-eadir.sh` — Löscht alle @eaDir-Metadaten-Ordner rekursiv (Synology NAS). `--path`-Flag erforderlich.
-- `scripts/restructure-hoerspiele.sh` — Flattet mehrteilige Ordner + splittet lange Einzel-MP3s in 120s-Chunks (ffmpeg). `--path` + `--dry-run`.
+- `scripts/bestand_umbauen.py` — einmaliger Bestandsumbau (12/2026): `neubau-liste` plant aus einem Snapshot, `neubau` führt aus. Nicht parallel zur laufenden App starten, ihr Aufräumen beim Start rollt halbe Tausche zurück.
 
 ## Deployment
 
@@ -86,8 +93,9 @@ static/              # CSS (Tailwind Output)
 - **Volumes:**
   - `Hoerspiele:/source:ro` (NFS-Volume)
   - `./tonuino/sd-card-complete:/app/sd-card-complete`
+  - Arbeitsverzeichnis für `IMPORT_ARBEIT` (muss `stef` gehören)
   - `./tonuino/data:/app/data` (Kopplungs-Hash; Verzeichnis vor dem Start als `stef` anlegen, sonst gehört es root)
-- **Env:** `PUBLIC_ORIGIN=https://<your-domain>` (exakte Origin für `/koppeln`-POSTs; ohne Wert 403), `DATA_DIR` (Standard `/app/data`)
+- **Env:** `PUBLIC_ORIGIN=https://<your-domain>` (exakte Origin für `/koppeln`-POSTs; ohne Wert 403), `DATA_DIR` (Standard `/app/data`), `IMPORT_ARBEIT` (Zwischendateien, Standard `DATA_DIR/arbeit`; mehrere GB je Import, kein tmpfs)
 - **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) — Push auf `master` → Build + Push nach `ghcr.io/steff-sson/tonuino-importer` (Tags: `latest`, `sha-<commit>`, `master`)
 - **Registry:** `ghcr.io/steff-sson/tonuino-importer` (public, anonym pullbar)
 - **Server:** Media-Stack `docker-compose.yml` nutzt `image: ghcr.io/steff-sson/tonuino-importer:latest`
