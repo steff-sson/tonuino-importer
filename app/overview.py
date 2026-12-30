@@ -4,6 +4,7 @@ from pathlib import Path
 from natsort import natsorted
 
 from .config import DEST_DIR
+from .zusammenfassen import lies_track_names
 
 
 def get_sd_folders() -> list[dict]:
@@ -88,9 +89,10 @@ def get_folder_detail(n: int) -> dict:
     mp3s = natsorted(folder.glob("*.mp3"))
     import_data = _load_import_json(folder)
 
+    namen = lies_track_names(import_data, len(mp3s)) or [p.name for p in mp3s]
     tracks = []
     for i, mp3 in enumerate(mp3s, 1):
-        tracks.append({"num": i, "name": mp3.name, "size_kb": mp3.stat().st_size // 1024})
+        tracks.append({"num": i, "name": namen[i - 1] or mp3.name, "size_kb": mp3.stat().st_size // 1024})
 
     episodes = import_data.get("episodes", []) if import_data else []
 

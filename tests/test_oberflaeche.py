@@ -11,7 +11,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, overview
+from app import config, kurznamen, overview
 from app import importlauf as il
 from app import importplan as ip
 from app import zusammenfassen as zf
@@ -115,6 +115,26 @@ def test_vorschau_html_hat_einen_schalter_und_zielordner_mit_inhalt(dest):
     assert 'value="2" selected>02 (frei)' in html  # leerer Ordner ist frei und vorgeschlagen
     assert "01 · Alt · 2 Tracks" in html
     assert 'id="ordner-daten"' in html
+
+
+def test_ordnerseite_zeigt_titel_aus_track_names(dest):
+    ordner(dest, 1, "Alt")
+    ordner(dest, 2, "Neu")
+    kurznamen.benenne_um(dest / "02")
+    ij = dest / "02" / ".import.json"
+    ij.write_text(json.dumps({**json.loads(ij.read_text()), "track_names": ["Das <Schloss>", ""]}))
+    client = TestClient(app)
+    assert "001 - x.mp3" in client.get("/sd/1").text  # ohne track_names: Dateiname
+    html = client.get("/sd/2").text
+    assert "Das &lt;Schloss&gt;" in html and "002.mp3" in html
+
+
+def test_vorschau_zeigt_lesbare_titel(dest):
+    plan = _plan(folgen=(("Folge 1", 3),), musik=True)
+    client = TestClient(app)
+    assert client.get(f"/api/import/plan/{plan['id']}").json()["folgen"][0]["titel"] == [
+        "Folge 1-001", "Folge 1-002", "Folge 1-003"]
+    assert "<li>Folge 1-002</li>" in client.get(f"/api/import/plan/{plan['id']}/vorschau").text
 
 
 def test_vorschau_html_musik_gesperrt_mit_begruendung(dest):

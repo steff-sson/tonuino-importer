@@ -50,7 +50,16 @@
   <tbody>
   {% for f in plan.folgen %}
     <tr>
-      <td class="wrap-anywhere">{{ f.title }}</td>
+      <td class="wrap-anywhere">{{ f.title }}
+        {% if f.titel %}
+        <details>
+          <summary class="app-summary">Titel anzeigen</summary>
+          <ol class="list-decimal text-text-muted m-0 pl-8">
+            {% for t in f.titel %}<li>{{ t }}</li>{% endfor %}
+          </ol>
+        </details>
+        {% endif %}
+      </td>
       <td class="text-right! align-top!">{{ f.tracks_vorher }}</td>
       <td class="text-right! align-top!">{% if f.obergrenze %}höchstens {% endif %}{{ f.tracks_nachher }}</td>
     </tr>

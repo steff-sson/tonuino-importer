@@ -51,6 +51,7 @@ def plane_neubau(nummer: int, d_pfad: Path, q_pfad: Path, arbeit: Path) -> dict:
     einzeln = musik or len(ep_q) == 1  # Trackzahl bleibt
     originale = zf.mp3_dateien(q_pfad)
     n = len(originale)
+    titel = zf.track_titel_liste(originale, ij_q)
     if n != ij_q.get("total_tracks"):
         raise NeubauFehler(f"Q hat {n} Tracks, .import.json nennt {ij_q.get('total_tracks')}")
     zf._pruefe_abdeckung(ep_q, n)
@@ -104,9 +105,8 @@ def plane_neubau(nummer: int, d_pfad: Path, q_pfad: Path, arbeit: Path) -> dict:
             einzel = (len(st.get("gruppe", [st["orig"]])) == 1
                       and st["start"] == (fp.grenzen[k - 1] if k > 0 else 0)
                       and st["ende"] == fp.grenzen[k])
-            name_stem = orig[k].stem
             eintrag = {"nummer": nr, "start": st["start"], "ende": st["ende"],
-                       "datei": build_dest_name(name_stem, nr) + ".mp3",
+                       "datei": build_dest_name(nr), "titel": titel[a - 1 + k],
                        "ohne_stille": st["ohne_stille"], "stufen": stufen}
             if einzel:
                 quelle = orig[k]
@@ -194,7 +194,8 @@ def baue_neubau(ordner: Path, q_pfad: Path, plan: dict, arbeit: Path, *,
         zf._pruefe_stand(q_pfad, plan["quell_stand"])
         neue_folgen = [{"title": f["title"], "track_start": f["neu"][0], "track_end": f["neu"][1]}
                        for f in plan["folgen"]]
-        zf._schreibe_import(ordner, neu, alt_daten, neue_folgen, anzahl, zusatz)
+        namen = [s["titel"] for f in plan["folgen"] for s in f["stuecke"]]
+        zf._schreibe_import(ordner, neu, alt_daten, neue_folgen, namen, zusatz)
         zf._uebernimm_fremd(ordner, neu)
         os.sync()
         return {"ordner": ordner.name, "tracks_nachher": anzahl, "kodiert": kodiert,

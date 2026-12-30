@@ -29,7 +29,7 @@ from pathlib import Path
 from natsort import natsorted
 
 from .config import MAX_TRACKS
-from .scanner import build_dest_name
+from .scanner import build_dest_name, track_titel
 
 MAX_SEKUNDEN = 300.0
 ZIEL_BITRATE = 192_000
@@ -551,8 +551,17 @@ def bestandslauf_erledigt(ordner: Path) -> bool:
         return False
 
 
-def stueck_dateiname(stueck: Stueck, mp3s: list[Path]) -> str:
-    return build_dest_name(mp3s[stueck.quellen[0] - 1].stem, stueck.nummer) + ".mp3"
+def lies_track_names(daten: dict | None, anzahl: int) -> list[str] | None:
+    """track_names aus .import.json. None, wenn das Feld fehlt oder nicht zu den Tracks passt."""
+    namen = (daten or {}).get("track_names")
+    if not isinstance(namen, list) or len(namen) != anzahl or not all(isinstance(x, str) for x in namen):
+        return None
+    return namen
+
+
+def track_titel_liste(mp3s: list[Path], daten: dict | None) -> list[str]:
+    """Lesbare Namen der Tracks: aus track_names, sonst aus den (alten, langen) Dateinamen."""
+    return list(lies_track_names(daten, len(mp3s)) or [track_titel(p.stem) for p in mp3s])
 
 
 def umbau_ordner(
@@ -648,7 +657,7 @@ def _baue(ordner, neu, mp3s, stuecke, folgen, alt_daten, zusatz, parallel) -> di
             if abbruch_angefordert():
                 raise AbbruchFehler("Abbruch angefordert")
             quellen = [mp3s[q - 1] for q in st.quellen]
-            ziel = neu / stueck_dateiname(st, mp3s)
+            ziel = neu / build_dest_name(st.nummer)
             if st.aktion == "uebernehmen":
                 os.link(quellen[0], ziel)
                 if not os.path.samestat(os.stat(quellen[0]), os.stat(ziel)):
@@ -665,7 +674,8 @@ def _baue(ordner, neu, mp3s, stuecke, folgen, alt_daten, zusatz, parallel) -> di
         pool.shutdown(wait=True)
 
     _uebernimm_fremd(ordner, neu)
-    _schreibe_import(ordner, neu, alt_daten, folgen, len(stuecke), zusatz)
+    titel = track_titel_liste(mp3s, alt_daten)
+    _schreibe_import(ordner, neu, alt_daten, folgen, [titel[st.quellen[0] - 1] for st in stuecke], zusatz)
     os.sync()
 
     kodiert = sum(1 for st in stuecke if st.aktion == "kodieren")
@@ -731,16 +741,21 @@ def _pruefe_kodat(ziel: Path, soll_sekunden: float) -> float:
 
 
 def _schreibe_import(ordner: Path, neu: Path, alt_daten: dict, folgen: list[dict],
-                     anzahl: int, zusatz: dict | None) -> None:
-    """.import.json des Neubaus: alle Felder des Originals bleiben, Folgen und Anzahl werden neu gesetzt."""
+                     track_names: list[str], zusatz: dict | None) -> None:
+    """.import.json des Neubaus: alle Felder des Originals bleiben, Folgen, Anzahl und Namen werden neu gesetzt."""
     daten = dict(alt_daten)
     daten["episodes"] = [
         {"title": f["title"], "track_start": f["track_start"], "track_end": f["track_end"]}
         for f in folgen
     ]
-    daten["total_tracks"] = anzahl
+    daten["total_tracks"] = len(track_names)
+    daten["track_names"] = track_names
     if zusatz:
         daten.update(zusatz)
+    _schreibe_ij_datei(ordner, neu, daten)
+
+
+def _schreibe_ij_datei(ordner: Path, neu: Path, daten: dict) -> None:
     ij = neu / ".import.json"
     ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
     shutil.copymode(ordner / ".import.json", ij)

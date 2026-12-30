@@ -21,6 +21,7 @@ app/
 ├── nahtlos.py       # Folge lückenlos dekodieren, Schnittlöcher entfernen
 ├── mp3strom.py      # MP3-Frames lesen, global_gain ändern
 ├── lautheit.py      # LUFS messen, kodieren mit Limiter
+├── kurznamen.py     # Bestand auf 001.mp3 umstellen (nur scripts/kurznamen.py)
 ├── neubau.py        # Bestandsumbau (nur scripts/bestand_umbauen.py)
 ├── stuecke.py       # Stück-Regeln für Neubau und Import (gemeinsam)
 ├── overview.py      # SD-Ordner-Details aus Dateisystem
@@ -71,6 +72,7 @@ static/              # CSS (Tailwind Output)
 - **Zusammenfassen:** kurze Tracks zu Stücken bis 300 s, nie über Folgengrenzen; Schalter in der Vorschau, bei Quelle „Musik“ gesperrt. Stur nach Zeit zerschnittene Folgen werden an leisen Stellen neu geschnitten
 - **Nähte:** Schnittlöcher (digitale Stille bis 80 ms, Ton davor und danach) werden entfernt, echte Pausen bleiben (`nahtlos.py`)
 - **Lautheit:** immer −18 LUFS je Folge bzw. Album, möglichst verlustfrei über `global_gain` (`lautheit.py`, `mp3strom.py`); VBR wird zu CBR 192k
+- **Kurze Dateinamen:** Tracks heißen auf der SD immer `NNN.mp3` (`build_dest_name`), sonst bleibt die Box bei vielen Tracks stumm. Lesbare Titel stehen in `.import.json` unter `track_names` (Eintrag 1 = `001.mp3`, Länge = `total_tracks`). Alte Ordner mit `001 - Titel.mp3` werden weiter gelesen; beim Anhängen werden sie auf kurze Namen umgestellt. Titel immer über `zf.track_titel_liste` lesen, nie aus `p.stem`. `advert` und `mp3` bleiben unberührt
 - **Mobile-First:** Responsive Tabellen mit `overflow-x-auto`, `line-clamp-3`, 44px Touch-Targets
 
 ## Coding-Konventionen
@@ -83,6 +85,7 @@ static/              # CSS (Tailwind Output)
 ## Scripts
 
 - `scripts/bestand_umbauen.py` — einmaliger Bestandsumbau (12/2026): `neubau-liste` plant aus einem Snapshot, `neubau` führt aus. Nicht parallel zur laufenden App starten, ihr Aufräumen beim Start rollt halbe Tausche zurück.
+- `scripts/kurznamen.py` — Bestand einmalig auf kurze Namen umstellen: `--dest D` prüft nur, `--ausfuehren` benennt um (Hardlinks, Inhalt und Änderungszeit bleiben, wiederholbar). Erst nach dem Deployment der Version mit `track_names`; nicht während Import, App-Start oder Kopieren auf die SD-Karte.
 
 ## Deployment
 
@@ -104,5 +107,5 @@ static/              # CSS (Tailwind Output)
 ## Features (entfernt)
 
 - SD-Card-Download (ZIP + FSA) — wurde entfernt, User löst extern
-- SD-Sync (`rsync`/`POST /api/sync`) — wurde entfernt, User synchronisiert extern
+- SD-Sync (`rsync`/`POST /api/sync`) — wurde entfernt, User synchronisiert extern mit grsync. Einstellungen in `README.md`; **nie `--size-only`**, bei Einheitsnamen bliebe ein gleich großer alter Titel auf der Karte
 - **SD-Ordner-Übersicht:** Im Dashboard integriert (`#sd`), zeigt Tabelle belegter Ordner (Nr. | Hörspiel | Tracks). `/sd` redirected auf `/#sd`.

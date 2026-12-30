@@ -228,7 +228,8 @@ def test_neubau_plan_und_ausfuehrung_hoerspiel(tmp_path):
     ij = json.loads((d / ".import.json").read_text(encoding="utf-8"))
     assert ij["total_tracks"] == 2 and ij["neubau"] == 1 and ij["bestandslauf"] == 1
     assert [(x["track_start"], x["track_end"]) for x in ij["episodes"]] == [(1, 1), (2, 2)]
-    assert len(zf.mp3_dateien(d)) == 2
+    assert [p.name for p in zf.mp3_dateien(d)] == ["001.mp3", "002.mp3"]
+    assert ij["track_names"] == ["Testfolge - 01", "Testfolge - 05"]
     assert not (d.parent / zf.UMBAU_DIR).exists() or not any((d.parent / zf.UMBAU_DIR).iterdir())
 
 

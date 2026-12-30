@@ -18,6 +18,7 @@ from app import config
 from app import importlauf as il
 from app import importplan as ip
 from app import karten as karten_modul
+from app import kurznamen
 from app import zusammenfassen as zf
 from app.main import app
 from app.routers import import_ as import_router
@@ -232,6 +233,12 @@ def test_ziel_anhaengen_luecke_abgelehnt(dest):
         ip.pruefe_ziel(5, "anhaengen", 1)
 
 
+@pytest.mark.parametrize("name, nummer", [
+    ("001.mp3", 1), ("001 - Titel.mp3", 1), ("012 – Titel.mp3", 12), ("0001.mp3", None), ("Titel.mp3", None)])
+def test_track_nummer_kurz_und_alt(name, nummer):
+    assert ip.track_nummer(name) == nummer
+
+
 def test_ziel_anhaengen_ohne_import_json_abgelehnt(dest):
     o = dest / "05"
     o.mkdir()
@@ -314,32 +321,35 @@ def test_import_neu_schreibt_natsort_und_karte_passt(tmp_path, mp3s, dest):
     auswahl = ip.pruefe_teile_auswahl(plan, [{"index": 0, "ordner": 5, "modus": "ersetzen"}])
     erg = il.fuehre_aus(plan, auswahl)
     ziel = dest / "05"
-    assert sorted(p.name for p in ziel.glob("*.mp3"))[0].startswith("001 - ")
+    assert sorted(p.name for p in ziel.glob("*.mp3")) == ["001.mp3", "002.mp3"]
     ij = json.loads((ziel / ".import.json").read_text(encoding="utf-8"))
     assert [(e["title"], e["track_start"], e["track_end"]) for e in ij["episodes"]] == [
         ("Folge 2", 1, 1), ("Folge 10", 2, 2)]
     assert ij["total_tracks"] == 2
+    assert ij["track_names"] == ["Track 1", "Track 1"]
     assert erg["teile"][0]["tracks_nachher"] == 2
     karte = karten_modul.build_karten()
     assert any(o["nummer"] == 5 and o["tracks"] == 2 for o in karte["ordner"])
 
 
 @braucht_ffmpeg
-def test_anhaengen_laesst_bestehendes_bitgleich(tmp_path, mp3s, dest):
+@pytest.mark.parametrize("kurz", [False, True], ids=["alte Namen", "kurze Namen"])
+def test_anhaengen_laesst_bestehendes_bitgleich(tmp_path, mp3s, dest, kurz):
     alt = ordner_mit_tracks(dest, 5, 2, mp3s, extra={"zusatz": "bleibt"})
-    vorher = {p.name: sha(p) for p in alt.glob("*.mp3")}
+    if kurz:
+        kurznamen.benenne_um(alt)
+    vorher = [(sha(p), p.stat().st_mtime_ns) for p in zf.mp3_dateien(alt)]
     q = quelle_mit_folgen(tmp_path, {"Neu": 1}, mp3s)
     plan = plan_aus_quelle(q, zusammenfassen=False)
     auswahl = ip.pruefe_teile_auswahl(plan, [{"index": 0, "ordner": 5, "modus": "anhaengen"}])
     il.fuehre_aus(plan, auswahl)
 
-    nachher = {p.name: sha(p) for p in (dest / "05").glob("*.mp3")}
-    for name, h in vorher.items():
-        assert nachher[name] == h, f"{name} nicht bitgleich"
-    assert len(nachher) == 3
-    assert any(n.startswith("003 - ") for n in nachher)
+    nachher = zf.mp3_dateien(dest / "05")
+    assert [p.name for p in nachher] == ["001.mp3", "002.mp3", "003.mp3"]
+    assert [(sha(p), p.stat().st_mtime_ns) for p in nachher[:2]] == vorher
     ij = json.loads((dest / "05" / ".import.json").read_text(encoding="utf-8"))
     assert ij["total_tracks"] == 3
+    assert ij["track_names"] == ["Alt - 01", "Alt - 02", "Track 1"]
     assert [(e["title"], e["track_start"], e["track_end"]) for e in ij["episodes"]] == [
         ("Alt", 1, 2), ("Neu", 3, 3)]
     assert ij["zusatz"] == "bleibt" and ij["bestandslauf"] == 1
@@ -401,6 +411,7 @@ def test_aufteilen_auf_zwei_ordner_mit_lokaler_nummerierung(tmp_path, mp3s, dest
         ij = json.loads((dest / f"{ordner:02d}" / ".import.json").read_text(encoding="utf-8"))
         assert ij["episodes"] == [{"title": titel, "track_start": 1, "track_end": 2}]
         assert ij["total_tracks"] == 2
+        assert ij["track_names"] == ["Track 1", "Track 2"]
 
 
 @braucht_ffmpeg

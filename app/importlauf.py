@@ -22,7 +22,7 @@ from . import stuecke as stk
 from . import zusammenfassen as zf
 from . import importplan as ip
 from .importplan import ImportFehler, PlanVeraltetFehler, quelle_stand
-from .scanner import build_dest_name
+from .scanner import build_dest_name, track_titel
 
 Punkt = Callable[[str, int, int, str], None]
 BYTES_PRO_SEKUNDE = 44_100 * 4  # s16le, Stereo
@@ -181,7 +181,7 @@ def _stuecke_folge(plan: dict, f: dict, messung: dict, pcm: Path, arbeit: Path) 
         bereiche = stk.gruppen_bereiche(len(orig_pfade), [o["dauer"] for o in originale], fp.grenzen,
                                         False, True, fp.pcm, arbeit)
         stuecke = [{"aktion": "kodieren", "stufen": stufen, "start": b["start"], "ende": b["ende"],
-                    "quelle": None, "stem": orig_pfade[b["orig"]].stem} for b in bereiche]
+                    "quelle": None, "titel": track_titel(orig_pfade[b["orig"]].stem)} for b in bereiche]
         return stuecke, warnungen
 
     stuecke = []
@@ -193,11 +193,11 @@ def _stuecke_folge(plan: dict, f: dict, messung: dict, pcm: Path, arbeit: Path) 
             quelle = orig_pfade[lokal[0]]
             aktion = stk.aktion_einzel(o["cbr"], stufen, quelle,
                                        format_ok=(o["abtastrate"] == zf.ZIEL_ABTASTRATE and o["kanaele"] == 2))
-            eintrag = {"aktion": aktion, "stufen": stufen, "quelle": quelle, "stem": quelle.stem,
-                       "start": None, "ende": None}
+            eintrag = {"aktion": aktion, "stufen": stufen, "quelle": quelle,
+                       "titel": track_titel(quelle.stem), "start": None, "ende": None}
         else:
             eintrag = {"aktion": "kodieren", "stufen": stufen, "quelle": None,
-                       "stem": orig_pfade[lokal[0]].stem, "start": None, "ende": None}
+                       "titel": track_titel(orig_pfade[lokal[0]].stem), "start": None, "ende": None}
         stuecke.append(eintrag)
         fuer_pcm.append((eintrag, lokal))
 
@@ -226,6 +226,7 @@ def _schreibe_teil(plan: dict, teil: dict, wahl: dict, messung: dict, arbeit: Pa
     kodiert_summe = [0]
     neue_folgen: list[dict] = []
     zaehler = [zaehler_start]
+    namen: list[str] = []
 
     def bauen(neu: Path) -> dict:
         neu.parent.mkdir(exist_ok=True)
@@ -234,8 +235,10 @@ def _schreibe_teil(plan: dict, teil: dict, wahl: dict, messung: dict, arbeit: Pa
         zf._uebertrage_eigentuemer(ordner, neu)
         alt_daten = zf.lies_import_json(ordner) if (ordner / ".import.json").exists() else {}
         if modus == "anhaengen" and n_alt:
-            for p in zf.mp3_dateien(ordner):
-                os.link(p, neu / p.name)  # Bestehendes bleibt bitgleich
+            vorhanden = zf.mp3_dateien(ordner)
+            namen.extend(zf.track_titel_liste(vorhanden, alt_daten))
+            for nr, p in enumerate(vorhanden, 1):
+                os.link(p, neu / build_dest_name(nr))  # Inhalt bleibt bitgleich, alte Namen werden kurz
         zf._uebernimm_fremd(ordner, neu)
         for fi in teil["folgen"]:
             f = plan["folgen"][fi]
@@ -250,17 +253,18 @@ def _schreibe_teil(plan: dict, teil: dict, wahl: dict, messung: dict, arbeit: Pa
                 start_folge = zaehler[0] + 1
                 for st in stuecke:
                     zaehler[0] += 1
-                    ziel = neu / (build_dest_name(st["stem"], zaehler[0]) + ".mp3")
+                    ziel = neu / build_dest_name(zaehler[0])
                     quelle = st["quelle"]
                     if stk.schreibe_stueck(st, pcm if pcm.exists() else None, quelle, ziel):
                         kodiert_summe[0] += 1
+                    namen.append(st["titel"])
                     if zaehler[0] > config.MAX_TRACKS:
                         raise ImportFehler(f"Ordner {nummer:02d}: mehr als {config.MAX_TRACKS} Tracks.")
                 neue_folgen.append({"title": f["title"], "track_start": start_folge,
                                     "track_end": zaehler[0]})
             finally:
                 pcm.unlink(missing_ok=True)
-        _schreibe_ij(ordner, neu, alt_daten, plan, neue_folgen, zaehler[0], modus, n_alt)
+        _schreibe_ij(ordner, neu, alt_daten, plan, neue_folgen, namen, modus, n_alt)
         os.sync()
         return {"ordner": ordner.name, "tracks_nachher": zaehler[0]}
 
@@ -279,7 +283,7 @@ def _schreibe_teil(plan: dict, teil: dict, wahl: dict, messung: dict, arbeit: Pa
 
 
 def _schreibe_ij(ordner: Path, neu: Path, alt_daten: dict, plan: dict, neue_folgen: list[dict],
-                 anzahl: int, modus: str, n_alt: int) -> None:
+                 namen: list[str], modus: str, n_alt: int) -> None:
     """.import.json des Neubaus. Zusatzfelder bleiben erhalten."""
     daten = dict(alt_daten)
     if modus == "anhaengen" and n_alt:
@@ -289,7 +293,8 @@ def _schreibe_ij(ordner: Path, neu: Path, alt_daten: dict, plan: dict, neue_folg
         daten["series"] = plan["serie"]
         daten["source_path"] = "; ".join(plan["quellen"])
         daten["episodes"] = neue_folgen
-    daten["total_tracks"] = anzahl
+    daten["total_tracks"] = len(namen)
+    daten["track_names"] = namen
     daten["imported_at"] = datetime.now(timezone.utc).isoformat()
     ij = neu / ".import.json"
     ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -53,11 +53,11 @@ def _scan_with_subdirs(source: Path, subdirs: list[Path], start_num: int) -> dic
         if not mp3s:
             continue  # empty subdir — skip silently
         for mp3 in mp3s:
-            dest_name = build_dest_name(mp3.stem, global_num) + ".mp3"
             tracks.append({
                 "src": str(mp3),
                 "src_name": mp3.name,
-                "dest_preview": dest_name,
+                "dest_preview": build_dest_name(global_num),
+                "titel": track_titel(mp3.stem),
                 "global_num": global_num,
             })
             global_num += 1
@@ -78,11 +78,11 @@ def _scan_flat(source: Path, start_num: int) -> dict:
 
     tracks = []
     for i, mp3 in enumerate(mp3s, start_num):
-        dest_name = build_dest_name(mp3.stem, i) + ".mp3"
         tracks.append({
             "src": str(mp3),
             "src_name": mp3.name,
-            "dest_preview": dest_name,
+            "dest_preview": build_dest_name(i),
+            "titel": track_titel(mp3.stem),
             "global_num": i,
         })
 
@@ -153,9 +153,13 @@ def _common_parent_name(paths: list[Path]) -> str:
     return common.name if common.name else parents[0].parent.name
 
 
-def build_dest_name(src_stem: str, global_num: int) -> str:
-    """Strip leading number, prepend global track number."""
-    rest = LEADING_NUM.sub("", src_stem)
+def build_dest_name(global_num: int) -> str:
+    """Dateiname auf der SD-Karte. Mit langen Namen startet die Box bei vielen Tracks nicht."""
+    return f"{global_num:03d}.mp3"
+
+
+def track_titel(src_stem: str) -> str:
+    """Lesbarer Name für track_names: ohne führende Nummer."""
+    rest = LEADING_NUM.sub("", src_stem) or src_stem
     rest = FAT32_SANITIZE.sub("-", rest)
-    rest = unicodedata.normalize("NFC", rest)
-    return f"{global_num:03d} - {rest}"
+    return unicodedata.normalize("NFC", rest)

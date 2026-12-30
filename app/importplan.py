@@ -20,12 +20,12 @@ from typing import Callable
 
 from . import config
 from . import zusammenfassen as zf
-from .scanner import find_mp3s, scan_multiple_sources, scan_source
+from .scanner import find_mp3s, scan_multiple_sources, scan_source, track_titel
 
 PLAN_LEBENSDAUER_S = 2 * 3600
 GRENZE_SCHNITT_S = zf.SUCHE_VON_S  # Neuschnitt: zwei Schnitte liegen mind. 180 s auseinander
 SAMPLE_RATE = zf.ZIEL_ABTASTRATE
-_RE_NUMMER = re.compile(r"^(\d{3})\s*[-–]")
+_RE_NUMMER = re.compile(r"^(\d{3})(?:\.mp3$|\s*[-–])")  # 001.mp3 oder alt: 001 - Titel.mp3
 
 _plaene: dict[str, dict] = {}
 _sperre = threading.Lock()
@@ -360,7 +360,9 @@ def plan_vorschau_json(plan: dict) -> dict:
         "folgen": [
             {"nummer": i + 1, "title": f["title"], "tracks_vorher": f["tracks_vorher"],
              "tracks_nachher": f["tracks_nachher"], "obergrenze": f["obergrenze"],
-             "zeitgeschnitten": f["zeitgeschnitten"]}
+             "zeitgeschnitten": f["zeitgeschnitten"],
+             # Zeitgeschnittene Folgen: Stücke stehen erst beim Import fest
+             "titel": [track_titel(Path(plan["originale"][g[0] - 1]["name"]).stem) for g in f["gruppen"] or []]}
             for i, f in enumerate(plan["folgen"])
         ],
         "teile": [

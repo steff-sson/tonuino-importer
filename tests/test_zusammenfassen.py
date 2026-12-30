@@ -14,7 +14,9 @@ import pytest
 
 from app import config
 from app import karten as karten_modul
+from app import kurznamen
 from app import zusammenfassen as zf
+from app.scanner import build_dest_name, track_titel
 from app.zusammenfassen import PlanFehler, Stueck
 
 braucht_ffmpeg = pytest.mark.skipif(
@@ -129,11 +131,31 @@ def test_cbr_und_dauern_unterschiedlich_lang():
         zf.plane([F("A", 1, 2)], [10.0, 10.0], [True])
 
 
-def test_build_dest_name_und_stueckname(tmp_path):
-    mp3s = [tmp_path / "007 - Erfunden - 01.mp3"]
-    mp3s[0].write_bytes(b"")
-    st = Stueck(3, (1,), "uebernehmen", 1.0)
-    assert zf.stueck_dateiname(st, mp3s) == "003 - Erfunden - 01.mp3"
+def test_dateiname_kurz_und_titel_lesbar():
+    assert build_dest_name(3) == "003.mp3"
+    assert track_titel("007 - Erfunden - 01") == "Erfunden - 01"
+    assert track_titel("007 - 16 - Erfunden") == "16 - Erfunden"  # nur die Tracknummer fällt weg
+    assert track_titel("001") == "001"
+
+
+def test_track_titel_aus_json_sonst_aus_dateinamen():
+    kurz = [Path("001.mp3"), Path("002.mp3")]
+    lang = [Path("001 - A.mp3"), Path("002 - B.mp3")]
+    assert zf.track_titel_liste(kurz, {"track_names": ["X", "Y"]}) == ["X", "Y"]
+    assert zf.track_titel_liste(lang, {}) == ["A", "B"]
+    assert zf.track_titel_liste(lang, {"track_names": ["nur einer"]}) == ["A", "B"]
+
+
+@braucht_ffmpeg
+def test_erneutes_zusammenfassen_mit_kurzen_namen_behaelt_titel(ordner):
+    assert kurznamen.benenne_um(ordner) == "umbenennen"
+    assert [p.name for p in zf.mp3_dateien(ordner)] == [f"{i:03d}.mp3" for i in range(1, 5)]
+    plan = _plan(ordner)
+    zf.umbau_ordner(ordner, plan.stuecke, plan.folgen)
+    daten = zf.lies_import_json(ordner)
+    assert [p.name for p in zf.mp3_dateien(ordner)] == ["001.mp3", "002.mp3", "003.mp3"]
+    assert daten["track_names"] == ["Erfunden - 01", "Erfunden - 03", "Erfunden - 04"]
+    assert daten["total_tracks"] == 3
 
 
 def test_ein_oder_zwei_ausreisser_am_ende_sind_fremdbytes():
@@ -301,6 +323,7 @@ def test_ordner_umbau_erhaelt_zusatzfelder_und_bildet_stuecke(ordner):
 
     daten = json.loads((ordner / ".import.json").read_text(encoding="utf-8"))
     assert daten["total_tracks"] == 3
+    assert daten["track_names"] == ["Erfunden - 01", "Erfunden - 03", "Erfunden - 04"]
     assert daten["episodes"] == [
         {"title": "Erfundene A", "track_start": 1, "track_end": 1},
         {"title": "Erfundene B", "track_start": 2, "track_end": 2},
