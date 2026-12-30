@@ -73,6 +73,7 @@ static/              # CSS (Tailwind Output)
 - **Nähte:** Schnittlöcher (digitale Stille bis 80 ms, Ton davor und danach) werden entfernt, echte Pausen bleiben (`nahtlos.py`)
 - **Lautheit:** immer −18 LUFS je Folge bzw. Album, möglichst verlustfrei über `global_gain` (`lautheit.py`, `mp3strom.py`); VBR wird zu CBR 192k
 - **Kurze Dateinamen:** Tracks heißen auf der SD immer `NNN.mp3` (`build_dest_name`), sonst bleibt die Box bei vielen Tracks stumm. Lesbare Titel stehen in `.import.json` unter `track_names` (Eintrag 1 = `001.mp3`, Länge = `total_tracks`). Alte Ordner mit `001 - Titel.mp3` werden weiter gelesen; beim Anhängen werden sie auf kurze Namen umgestellt. Titel immer über `zf.track_titel_liste` lesen, nie aus `p.stem`. `advert` und `mp3` bleiben unberührt
+- **Folgenzuordnung ist Pflicht:** `episodes` in `.import.json` nennt zu jeder Folge Namen, erste und letzte Tracknummer und deckt alle Tracks lückenlos ab. `zf.pruefe_zuordnung` erzwingt das bei jedem Schreiben; sonst wird abgebrochen und der alte Ordner bleibt
 - **Mobile-First:** Responsive Tabellen mit `overflow-x-auto`, `line-clamp-3`, 44px Touch-Targets
 
 ## Coding-Konventionen

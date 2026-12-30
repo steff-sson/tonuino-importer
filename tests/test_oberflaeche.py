@@ -129,6 +129,12 @@ def test_ordnerseite_zeigt_titel_aus_track_names(dest):
     assert "Das &lt;Schloss&gt;" in html and "002.mp3" in html
 
 
+def test_ordnerseite_zeigt_zuordnung_auch_bei_einer_folge(dest):
+    ordner(dest, 1, "Alt", tracks=3)
+    html = TestClient(app).get("/sd/1").text
+    assert "Folge 1" in html and "001–003" in html
+
+
 def test_vorschau_zeigt_lesbare_titel(dest):
     plan = _plan(folgen=(("Folge 1", 3),), musik=True)
     client = TestClient(app)

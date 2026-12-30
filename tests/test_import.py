@@ -218,7 +218,8 @@ def test_ziel_anhaengen_voll_abgelehnt(dest):
     o.mkdir()
     for i in range(1, 251):
         (o / f"{i:03d} - x.mp3").write_bytes(b"")
-    (o / ".import.json").write_text(json.dumps({"series": "x", "episodes": [], "total_tracks": 250}))
+    (o / ".import.json").write_text(json.dumps({"series": "x", "total_tracks": 250,
+                                                 "episodes": [{"title": "x", "track_start": 1, "track_end": 250}]}))
     with pytest.raises(ip.ImportFehler, match="Maximum"):
         ip.pruefe_ziel(5, "anhaengen", 10)
 
@@ -237,6 +238,34 @@ def test_ziel_anhaengen_luecke_abgelehnt(dest):
     ("001.mp3", 1), ("001 - Titel.mp3", 1), ("012 – Titel.mp3", 12), ("0001.mp3", None), ("Titel.mp3", None)])
 def test_track_nummer_kurz_und_alt(name, nummer):
     assert ip.track_nummer(name) == nummer
+
+
+@pytest.mark.parametrize("folgen", [
+    [], None, [{"title": "A", "track_start": 1, "track_end": 1}],
+    [{"title": " ", "track_start": 1, "track_end": 2}]], ids=["leer", "fehlt", "lücke", "ohne Namen"])
+def test_ohne_vollstaendige_folgenzuordnung_kein_anhaengen_und_kein_schreiben(dest, folgen):
+    o = dest / "05"
+    o.mkdir()
+    for nr in (1, 2):
+        (o / f"{nr:03d}.mp3").write_bytes(b"")
+    daten = {"series": "x", "total_tracks": 2, "episodes": folgen}
+    (o / ".import.json").write_text(json.dumps(daten))
+    with pytest.raises(ip.ImportFehler, match="Folgen und Tracknummern"):
+        ip.pruefe_ziel(5, "anhaengen", 1)
+    assert ip.pruefe_ziel(5, "ersetzen", 1) == 2  # Ersetzen repariert den Ordner
+    with pytest.raises(zf.PlanFehler):
+        zf._schreibe_ij_datei(o, o, daten)
+
+
+@braucht_ffmpeg
+def test_neu_geschnittene_folge_hat_namen_und_nummern(tmp_path, mp3s, dest):
+    q = quelle_mit_folgen(tmp_path, {"Folge 1": 5, "Folge 2": 5}, mp3s)  # gleich lang: Schnitt nach Zeit
+    plan = plan_aus_quelle(q)
+    assert all(f["zeitgeschnitten"] for f in plan["folgen"])
+    il.fuehre_aus(plan, ip.pruefe_teile_auswahl(plan, [{"index": 0, "ordner": 5, "modus": "ersetzen"}]))
+    assert zf.lies_import_json(dest / "05")["episodes"] == [
+        {"title": "Folge 1", "track_start": 1, "track_end": 1},
+        {"title": "Folge 2", "track_start": 2, "track_end": 2}]
 
 
 def test_ziel_anhaengen_ohne_import_json_abgelehnt(dest):

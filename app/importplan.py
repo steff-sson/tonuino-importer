@@ -289,6 +289,12 @@ def pruefe_ziel(ordner: int, modus: str, tracks: int) -> int:
         if sorted(nummern) != list(range(1, n_alt + 1)):
             raise ImportFehler(
                 f"Ordner {ordner:02d}: Nummerierung hat Lücken oder ist fremd. Anhängen abgelehnt.")
+        try:
+            zf.pruefe_zuordnung(zf.lies_import_json(dest), n_alt)
+        except zf.ZusammenfassenFehler as e:
+            raise ImportFehler(
+                f"Ordner {ordner:02d}: Folgen und Tracknummern passen nicht zusammen ({e}). "
+                "Anhängen abgelehnt.") from e
         if n_alt + tracks > config.MAX_TRACKS:
             raise ImportFehler(
                 f"Ordner {ordner:02d} hat {n_alt} Tracks, mit {tracks} neuen wären es "

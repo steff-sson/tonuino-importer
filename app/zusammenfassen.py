@@ -551,6 +551,16 @@ def bestandslauf_erledigt(ordner: Path) -> bool:
         return False
 
 
+def pruefe_zuordnung(daten: dict, anzahl: int) -> None:
+    """Jeder Track 1..anzahl gehört zu genau einer Folge mit Namen. Sonst PlanFehler."""
+    folgen = daten.get("episodes")
+    if not isinstance(folgen, list) or not all(isinstance(f, dict) for f in folgen):
+        raise PlanFehler("keine Folgen")
+    for f in _pruefe_abdeckung(folgen, anzahl):
+        if not isinstance(f.get("title"), str) or not f["title"].strip():
+            raise PlanFehler(f"Tracks {f['track_start']}–{f['track_end']}: Folge ohne Namen")
+
+
 def lies_track_names(daten: dict | None, anzahl: int) -> list[str] | None:
     """track_names aus .import.json. None, wenn das Feld fehlt oder nicht zu den Tracks passt."""
     namen = (daten or {}).get("track_names")
@@ -756,10 +766,14 @@ def _schreibe_import(ordner: Path, neu: Path, alt_daten: dict, folgen: list[dict
 
 
 def _schreibe_ij_datei(ordner: Path, neu: Path, daten: dict) -> None:
+    """Einziger Schreibweg der .import.json. Ohne vollständige Folgenzuordnung wird nichts getauscht."""
+    pruefe_zuordnung(daten, len(mp3_dateien(neu)))
     ij = neu / ".import.json"
     ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
-    shutil.copymode(ordner / ".import.json", ij)
-    _uebertrage_eigentuemer(ordner / ".import.json", ij)
+    alt = ordner / ".import.json"
+    if alt.exists():
+        shutil.copymode(alt, ij)
+        _uebertrage_eigentuemer(alt, ij)
 
 
 def _uebernimm_fremd(ordner: Path, neu: Path) -> None:

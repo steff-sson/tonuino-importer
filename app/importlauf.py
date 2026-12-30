@@ -7,7 +7,6 @@ Tausch über zusammenfassen.tausche_ordner. Bei Fehler oder Abbruch bleibt der a
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import uuid
@@ -296,9 +295,4 @@ def _schreibe_ij(ordner: Path, neu: Path, alt_daten: dict, plan: dict, neue_folg
     daten["total_tracks"] = len(namen)
     daten["track_names"] = namen
     daten["imported_at"] = datetime.now(timezone.utc).isoformat()
-    ij = neu / ".import.json"
-    ij.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
-    alt_ij = ordner / ".import.json"
-    if alt_ij.exists():
-        shutil.copymode(alt_ij, ij)
-        zf._uebertrage_eigentuemer(alt_ij, ij)
+    zf._schreibe_ij_datei(ordner, neu, daten)

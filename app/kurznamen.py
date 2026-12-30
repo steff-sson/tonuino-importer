@@ -27,6 +27,10 @@ def pruefe(ordner: Path) -> tuple[str, list[Path], dict]:
     if daten.get("total_tracks") != n:
         raise zf.ZusammenfassenFehler(
             f"{ordner.name}: {n} Tracks, .import.json nennt {daten.get('total_tracks')}")
+    try:
+        zf.pruefe_zuordnung(daten, n)
+    except zf.PlanFehler as e:
+        raise zf.ZusammenfassenFehler(f"{ordner.name}: {e}") from e
     if any(p.is_dir() for p in ordner.iterdir()):
         raise zf.ZusammenfassenFehler(f"{ordner.name}: enthält Unterordner")
     kurz = [p.name == build_dest_name(i) for i, p in enumerate(mp3s, 1)]
