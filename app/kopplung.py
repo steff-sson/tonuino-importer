@@ -1,62 +1,103 @@
-"""Kopplungscode für die TonUINO-App: Erzeugen, Prüfen, Aufheben.
+"""Kopplungscodes für die TonUINO-App: je Gerät ein Code. Erzeugen, Prüfen, Entfernen.
 
-Gespeichert wird nur der SHA-256-Hash des Codes, in DATA_DIR, Datei 0600, atomar ersetzt.
-Der Code selbst wird nie gespeichert und nie geloggt.
+Gespeichert werden nur Name, Datum und SHA-256-Hash je Gerät, in DATA_DIR, Datei 0600, atomar
+ersetzt. Der Code selbst wird nie gespeichert und nie geloggt.
 """
 
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import tempfile
+import threading
+from datetime import date
 from pathlib import Path
 
 from . import config
 
-HASH_DATEI = "kopplung.sha256"
+GERAETE_DATEI = "kopplungen.json"
+HASH_DATEI = "kopplung.sha256"  # bis 01/2027: ein einziger Code. Wird beim nächsten Schreiben übernommen.
+NAME_MAX = 40
+
+_sperre = threading.Lock()
 
 
-def _hash_pfad() -> Path:
-    return config.DATA_DIR / HASH_DATEI
+class NameFehler(ValueError):
+    """Gerätename fehlt, ist zu lang oder schon vergeben."""
 
 
-def _gespeicherter_hash() -> str | None:
+def _lies() -> list[dict]:
+    """Gekoppelte Geräte {id, name, erstellt, hash}. Unlesbare Datei: OSError, nie eine leere Liste."""
     try:
-        wert = _hash_pfad().read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return wert or None
+        geraete = json.loads((config.DATA_DIR / GERAETE_DATEI).read_text(encoding="utf-8"))
+        if not isinstance(geraete, list) or not all(
+                isinstance(g, dict) and all(isinstance(g.get(k), str) for k in ("id", "name", "erstellt", "hash"))
+                for g in geraete):
+            raise OSError("Geräteliste beschädigt")
+        return geraete
+    except ValueError as e:
+        raise OSError("Geräteliste beschädigt") from e
+    except FileNotFoundError:
+        pass
+    alt = config.DATA_DIR / HASH_DATEI
+    try:
+        wert = alt.read_text(encoding="utf-8").strip()
+        datum = date.fromtimestamp(alt.stat().st_mtime).isoformat()
+    except FileNotFoundError:
+        return []
+    return [{"id": "bisher", "name": "Bisherige Kopplung", "erstellt": datum, "hash": wert}] if wert else []
 
 
-def ist_gekoppelt() -> bool:
-    return _gespeicherter_hash() is not None
+def _schreibe(geraete: list[dict]) -> None:
+    _atomar_schreiben(config.DATA_DIR / GERAETE_DATEI, json.dumps(geraete, indent=2, ensure_ascii=False) + "\n")
+    (config.DATA_DIR / HASH_DATEI).unlink(missing_ok=True)
 
 
-def neuer_code() -> str:
-    """Erzeugt einen neuen Code, ersetzt den alten und gibt den Klartext einmalig zurück."""
-    code = secrets.token_urlsafe(32)
-    _atomar_schreiben(_hash_pfad(), hashlib.sha256(code.encode("utf-8")).hexdigest() + "\n")
+def geraete() -> list[dict]:
+    """Geräte für die Anzeige, ohne Hash."""
+    return [{"id": g["id"], "name": g["name"], "erstellt": date.fromisoformat(g["erstellt"])} for g in _lies()]
+
+
+def neuer_code(name: str) -> str:
+    """Koppelt ein weiteres Gerät und gibt dessen Code einmalig im Klartext zurück."""
+    name = " ".join(name.split())
+    if not name:
+        raise NameFehler("Bitte einen Namen für das Gerät eingeben.")
+    if len(name) > NAME_MAX:
+        raise NameFehler(f"Der Name darf höchstens {NAME_MAX} Zeichen haben.")
+    with _sperre:
+        liste = _lies()
+        if any(g["name"].casefold() == name.casefold() for g in liste):
+            raise NameFehler(f"„{name}“ gibt es schon. Anderen Namen wählen oder das Gerät zuerst entfernen.")
+        code = secrets.token_urlsafe(32)
+        liste.append({"id": secrets.token_hex(8), "name": name, "erstellt": date.today().isoformat(),
+                      "hash": hashlib.sha256(code.encode("utf-8")).hexdigest()})
+        _schreibe(liste)
     return code
 
 
-def aufheben() -> None:
-    try:
-        _hash_pfad().unlink()
-    except FileNotFoundError:
-        pass
+def entfernen(geraet_id: str) -> None:
+    """Der Code dieses Geräts gilt sofort nicht mehr. Unbekannte ID: nichts zu tun."""
+    with _sperre:
+        liste = _lies()
+        rest = [g for g in liste if g["id"] != geraet_id]
+        if len(rest) != len(liste):
+            _schreibe(rest)
 
 
 def code_gueltig(authorization: str | None) -> bool:
-    """Prüft `Authorization: Bearer <code>` gegen den gespeicherten Hash. Ohne Hash immer False."""
-    gespeichert = _gespeicherter_hash()
-    if not gespeichert or not authorization:
-        return False
-    schema, _, token = authorization.partition(" ")
+    """Prüft `Authorization: Bearer <code>` gegen alle Geräte. Ohne lesbare Liste immer False."""
+    schema, _, token = (authorization or "").partition(" ")
     token = token.strip()
     if schema.lower() != "bearer" or not token:
         return False
-    eingang = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    return hmac.compare_digest(eingang.encode("ascii"), gespeichert.encode("utf-8"))
+    try:
+        liste = _lies()
+    except OSError:
+        return False
+    eingang = hashlib.sha256(token.encode("utf-8")).hexdigest().encode("ascii")
+    return any([hmac.compare_digest(eingang, g["hash"].encode("utf-8")) for g in liste])
 
 
 def origin_erlaubt(origin: str | None) -> bool:

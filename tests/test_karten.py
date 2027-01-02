@@ -31,7 +31,7 @@ def sd(tmp_path, monkeypatch):
 
 @pytest.fixture
 def code(sd):
-    return kopplung.neuer_code()
+    return kopplung.neuer_code("Test")
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def test_ohne_hinterlegten_hash_immer_401(client, sd):
 
 
 def test_aufgehobener_code_401(client, sd, code):
-    kopplung.aufheben()
+    kopplung.entfernen(kopplung.geraete()[0]["id"])
     r = client.get("/api/karten", headers=auth(code))
     assert r.status_code == 401
 

@@ -1,4 +1,4 @@
-"""Tests für /koppeln und POST /koppeln/code, /koppeln/aufheben.
+"""Tests für /koppeln und POST /koppeln/code, /koppeln/{id}/entfernen.
 
 Erfundene Werte. DATA_DIR und DEST_DIR zeigen auf tmp_path.
 """
@@ -34,9 +34,15 @@ def client(pfade):
     return TestClient(app)
 
 
-def post_code(client, origin=ORIGIN):
+def post_code(client, origin=ORIGIN, name="Handy"):
     headers = {"Origin": origin} if origin is not None else {}
-    return client.post("/koppeln/code", headers=headers)
+    return client.post("/koppeln/code", headers=headers, json={"name": name})
+
+
+def entfernen(client, name="Handy", origin=ORIGIN):
+    gid = next((g["id"] for g in kopplung.geraete() if g["name"] == name), "unbekannt")
+    headers = {"Origin": origin} if origin is not None else {}
+    return client.post(f"/koppeln/{gid}/entfernen", headers=headers, follow_redirects=False)
 
 
 def auth(code):
@@ -64,20 +70,21 @@ def test_seite_hat_knopf_und_kopierfallback(client, pfade):
 def test_oeffnen_aendert_nichts(client, pfade):
     client.get("/koppeln")
     client.get("/koppeln")
-    assert not (pfade["data"] / kopplung.HASH_DATEI).exists()
+    assert not (pfade["data"] / kopplung.GERAETE_DATEI).exists()
 
 
-def test_ohne_kopplung_kein_aufheben(client, pfade):
+def test_ohne_kopplung_kein_entfernen(client, pfade):
     r = client.get("/koppeln")
-    assert "Noch keine Kopplung" in r.text
-    assert "Kopplung aufheben" not in r.text
+    assert "Noch kein Gerät gekoppelt" in r.text
+    assert "/entfernen" not in r.text
 
 
-def test_mit_kopplung_warnt_vor_ersetzen_und_bietet_aufheben(client, pfade):
-    kopplung.neuer_code()
-    r = client.get("/koppeln")
-    assert "ersetzt" in r.text
-    assert "Kopplung aufheben" in r.text
+def test_seite_listet_geraete_und_maskiert_namen(client, pfade):
+    kopplung.neuer_code("Handy")
+    kopplung.neuer_code("<b>Tablet")
+    html = client.get("/koppeln").text
+    assert html.count("/entfernen") == 2
+    assert "&lt;b&gt;Tablet" in html and "<b>Tablet" not in html
 
 
 def test_warnung_ohne_public_origin(client, pfade, monkeypatch):
@@ -92,13 +99,13 @@ def test_code_ohne_origin_403(client, pfade):
     r = post_code(client, origin=None)
     assert r.status_code == 403
     assert r.headers["cache-control"] == "no-store"
-    assert not (pfade["data"] / kopplung.HASH_DATEI).exists()
+    assert not (pfade["data"] / kopplung.GERAETE_DATEI).exists()
 
 
 def test_code_fremder_origin_403(client, pfade):
     r = post_code(client, origin=FREMD)
     assert r.status_code == 403
-    assert not (pfade["data"] / kopplung.HASH_DATEI).exists()
+    assert not (pfade["data"] / kopplung.GERAETE_DATEI).exists()
 
 
 def test_code_origin_mit_anderem_schema_403(client, pfade):
@@ -112,17 +119,17 @@ def test_code_ohne_public_origin_403_auch_bei_passendem_origin(client, pfade, mo
     assert r.status_code == 403
 
 
-def test_aufheben_fremder_origin_403_und_hash_bleibt(client, pfade):
-    code = kopplung.neuer_code()
-    r = client.post("/koppeln/aufheben", headers={"Origin": FREMD}, follow_redirects=False)
+def test_entfernen_fremder_origin_403_und_hash_bleibt(client, pfade):
+    code = kopplung.neuer_code("Handy")
+    r = entfernen(client, origin=FREMD)
     assert r.status_code == 403
     assert client.get("/api/karten", headers=auth(code)).status_code == 200  # Code gilt weiter
-    assert (pfade["data"] / kopplung.HASH_DATEI).exists()
+    assert (pfade["data"] / kopplung.GERAETE_DATEI).exists()
 
 
-def test_aufheben_ohne_origin_403(client, pfade):
-    kopplung.neuer_code()
-    r = client.post("/koppeln/aufheben", follow_redirects=False)
+def test_entfernen_ohne_origin_403(client, pfade):
+    kopplung.neuer_code("Handy")
+    r = entfernen(client, origin=None)
     assert r.status_code == 403
 
 
@@ -134,14 +141,14 @@ def test_code_erzeugen_einmal_in_antwort(client, pfade):
     assert r.headers["cache-control"] == "no-store"
     code = r.json()["code"]
     assert len(code) >= 43  # token_urlsafe(32)
-    hash_datei = pfade["data"] / kopplung.HASH_DATEI
-    assert hash_datei.read_text().strip() == hashlib.sha256(code.encode()).hexdigest()
+    hash_datei = pfade["data"] / kopplung.GERAETE_DATEI
+    assert hashlib.sha256(code.encode()).hexdigest() in hash_datei.read_text()
     assert code not in hash_datei.read_text()
 
 
 def test_hash_datei_0600_und_eigenes_volume(client, pfade):
     post_code(client)
-    hash_datei = pfade["data"] / kopplung.HASH_DATEI
+    hash_datei = pfade["data"] / kopplung.GERAETE_DATEI
     assert stat.S_IMODE(os.stat(hash_datei).st_mode) == 0o600
     assert hash_datei.parent == pfade["data"]
     assert not any(pfade["dest"].rglob("*"))  # nichts im SD-Ordner
@@ -167,13 +174,49 @@ def test_erzeugter_code_liest_karten(client, pfade):
     assert r.status_code == 200
 
 
-def test_neuer_code_ersetzt_alten(client, pfade):
-    alt = post_code(client).json()["code"]
-    neu = post_code(client).json()["code"]
-    assert alt != neu
-    assert client.get("/api/karten", headers=auth(alt)).status_code == 401
+def test_fuenf_geraete_gelten_nebeneinander_und_einzeln_entfernbar(client, pfade):
+    codes = {f"Gerät {i}": post_code(client, name=f"Gerät {i}").json()["code"] for i in range(5)}
+    assert all(client.get("/api/karten", headers=auth(c)).status_code == 200 for c in codes.values())
+    assert entfernen(client, "Gerät 2").status_code == 303
+    status = {n: client.get("/api/karten", headers=auth(c)).status_code for n, c in codes.items()}
+    assert status.pop("Gerät 2") == 401
+    assert set(status.values()) == {200}
+    assert os.listdir(pfade["data"]) == [kopplung.GERAETE_DATEI]
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 41, "handy"])
+def test_ungueltiger_oder_doppelter_name_400(client, pfade, name):
+    code = post_code(client).json()["code"]
+    r = post_code(client, name=name)
+    assert r.status_code == 400 and r.json()["fehler"]
+    assert client.get("/api/karten", headers=auth(code)).status_code == 200
+    assert len(kopplung.geraete()) == 1
+
+
+def test_bisherige_kopplung_gilt_weiter_und_wird_uebernommen(client, pfade):
+    pfade["data"].mkdir()
+    alt = pfade["data"] / kopplung.HASH_DATEI
+    alt.write_text(hashlib.sha256(b"alter-code").hexdigest() + "\n")
+    assert client.get("/api/karten", headers=auth("alter-code")).status_code == 200
+    assert "Bisherige Kopplung" in client.get("/koppeln").text
+    neu = post_code(client, name="Tablet").json()["code"]
+    assert not alt.exists()
+    for code in ("alter-code", neu):
+        assert client.get("/api/karten", headers=auth(code)).status_code == 200
+    entfernen(client, "Bisherige Kopplung")
+    assert client.get("/api/karten", headers=auth("alter-code")).status_code == 401
     assert client.get("/api/karten", headers=auth(neu)).status_code == 200
-    assert sorted(os.listdir(pfade["data"])) == [kopplung.HASH_DATEI]
+
+
+@pytest.mark.parametrize("inhalt", ["kaputt", "{}", '[{"id": "a"}]'])
+def test_beschaedigte_liste_sperrt_und_wird_nicht_ueberschrieben(client, pfade, inhalt):
+    pfade["data"].mkdir()
+    datei = pfade["data"] / kopplung.GERAETE_DATEI
+    datei.write_text(inhalt)
+    assert client.get("/api/karten", headers=auth("x")).status_code == 401
+    assert "nicht lesbar" in client.get("/koppeln").text
+    assert post_code(client).status_code == 500
+    assert datei.read_text() == inhalt
 
 
 def test_schreibfehler_ergibt_500_ohne_code(client, pfade, monkeypatch):
@@ -187,18 +230,17 @@ def test_schreibfehler_ergibt_500_ohne_code(client, pfade, monkeypatch):
     assert "code" not in r.json()
 
 
-# ---------- Aufheben ----------
+# ---------- Entfernen ----------
 
-def test_aufheben_entfernt_hash_und_sperrt_karten(client, pfade):
+def test_entfernen_des_letzten_geraets_sperrt_karten(client, pfade):
     code = post_code(client).json()["code"]
-    r = client.post("/koppeln/aufheben", headers={"Origin": ORIGIN}, follow_redirects=False)
+    r = entfernen(client)
     assert r.status_code == 303
     assert r.headers["location"] == "/koppeln"
     assert r.headers["cache-control"] == "no-store"
-    assert not (pfade["data"] / kopplung.HASH_DATEI).exists()
     assert client.get("/api/karten", headers=auth(code)).status_code == 401
 
 
-def test_aufheben_ohne_kopplung_ist_ok(client, pfade):
-    r = client.post("/koppeln/aufheben", headers={"Origin": ORIGIN}, follow_redirects=False)
+def test_entfernen_ohne_kopplung_ist_ok(client, pfade):
+    r = entfernen(client)
     assert r.status_code == 303

@@ -25,7 +25,7 @@ app/
 ├── neubau.py        # Bestandsumbau (nur scripts/bestand_umbauen.py)
 ├── stuecke.py       # Stück-Regeln für Neubau und Import (gemeinsam)
 ├── overview.py      # SD-Ordner-Details aus Dateisystem
-├── kopplung.py      # Kopplungscode der TonUINO-App: Hash in DATA_DIR, Prüfung, Origin
+├── kopplung.py      # Kopplungscodes der TonUINO-App, je Gerät einer: Hashes in DATA_DIR, Prüfung, Origin
 ├── karten.py        # Liste für die App (GET /api/karten), Prüfung der .import.json
 ├── render.py        # Jinja2 Helper
 └── routers/
@@ -33,7 +33,7 @@ app/
     ├── import_.py   # GET /import, POST /api/import/plan, POST /api/import/start
     ├── sd.py        # GET /sd, GET /sd/{n}
     ├── karten.py    # GET /api/karten (Bearer-Code, ohne Authelia)
-    └── koppeln.py   # GET /koppeln, POST /koppeln/code, POST /koppeln/aufheben
+    └── koppeln.py   # GET /koppeln, POST /koppeln/code, POST /koppeln/{id}/entfernen
 templates/           # Jinja2 Templates
 static/              # CSS (Tailwind Output)
 ```
@@ -51,7 +51,7 @@ static/              # CSS (Tailwind Output)
 - `/api/sd/folders` — Alle 99 Ordner mit Belegungsstatus (GET)
 - `/api/sd/{n}/clear` — Ordner-Inhalt löschen (POST)
 - `/sd` — SD-Ordner-Übersicht (01-99)
-- `/koppeln` — Kopplung mit der TonUINO-App (Authelia). Code nur einmal in der POST-Antwort, Hash in `DATA_DIR`
+- `/koppeln` — Kopplung mit der TonUINO-App (Authelia). Je Gerät ein Code, einzeln entfernbar. Code nur einmal in der POST-Antwort, Name/Datum/Hash in `DATA_DIR/kopplungen.json`
 - `/api/karten` — Liste für die App, nur mit `Authorization: Bearer <code>`; SWAG-Ausnahme mit fester Ziel-URI (siehe Spec in tonuino-sync-app)
 - `.github/workflows/docker-build.yml` — CI/CD Pipeline (Docker-Image Build + Push)
 
@@ -98,7 +98,7 @@ static/              # CSS (Tailwind Output)
   - `Hoerspiele:/source:ro` (NFS-Volume)
   - `./tonuino/sd-card-complete:/app/sd-card-complete`
   - Arbeitsverzeichnis für `IMPORT_ARBEIT` (muss `stef` gehören)
-  - `./tonuino/data:/app/data` (Kopplungs-Hash; Verzeichnis vor dem Start als `stef` anlegen, sonst gehört es root)
+  - `./tonuino/data:/app/data` (Kopplungs-Hashes; Verzeichnis vor dem Start als `stef` anlegen, sonst gehört es root)
 - **Env:** `PUBLIC_ORIGIN=https://<your-domain>` (exakte Origin für `/koppeln`-POSTs; ohne Wert 403), `DATA_DIR` (Standard `/app/data`), `IMPORT_ARBEIT` (Zwischendateien, Standard `DATA_DIR/arbeit`; mehrere GB je Import, kein tmpfs)
 - **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) — Push auf `master` → Build + Push nach `ghcr.io/steff-sson/tonuino-importer` (Tags: `latest`, `sha-<commit>`, `master`)
 - **Registry:** `ghcr.io/steff-sson/tonuino-importer` (public, anonym pullbar)
